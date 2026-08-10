@@ -72,17 +72,32 @@ func (db *DB) attachmentsPath() string {
 }
 
 // attachmentsHandle returns the cached sidecar connection, opening it if
-// necessary. A read caller (createIfMissing false) that finds no sidecar
-// file returns (nil, nil) without creating anything or opening a
+// necessary. A caller that finds no sidecar file and passes createIfMissing
+// false returns (nil, nil) without creating anything or opening a
 // connection, so a workspace that has never used attachments pays one
-// os.Stat per call, never a database open or migration check. A write
-// caller (createIfMissing true) creates and migrates the file on demand.
-// The opened handle is cached on db and reused by both read and write
-// callers for the life of db, matching the prefixOnce lazy-init pattern in
-// bdd.go (a plain mutex here rather than sync.Once, since a read must be
-// able to observe the file appearing later without ever "using up" a
-// Once on a false negative).
-func (db *DB) attachmentsHandle(ctx context.Context, createIfMissing bool) (*sql.DB, error) {
+// os.Stat per call, never a database open or migration check. A caller that
+// passes createIfMissing true creates the file on demand when absent.
+//
+// migrateIfExists governs whether an *already-existing* file gets migrated
+// (and has its application_id adopted) before use; a brand-new file created
+// by this call is always migrated regardless of migrateIfExists, since a
+// freshly created file is never at CurrentVersion. Every write path
+// (AddAttachment, RemoveAttachment, removeAttachmentsForCard) passes
+// migrateIfExists true, because each can be handed a pre-existing but
+// unmigrated sidecar — an empty file from an interrupted first create, or
+// one written by an older build — and must leave it fully migrated and
+// self-identifying before issuing its own statement. Pure read paths
+// (Attachments, Attachment, AttachmentData) pass migrateIfExists false:
+// a read must succeed against an already-current sidecar without
+// attempting a write, since it may run against a read-only db; adopting a
+// stale sidecar is a write caller's job, not a read caller's.
+//
+// The opened handle is cached on db and reused by every caller for the
+// life of db, matching the prefixOnce lazy-init pattern in bdd.go (a plain
+// mutex here rather than sync.Once, since a read must be able to observe
+// the file appearing later without ever "using up" a Once on a false
+// negative).
+func (db *DB) attachmentsHandle(ctx context.Context, createIfMissing, migrateIfExists bool) (*sql.DB, error) {
 	db.attachMu.Lock()
 	defer db.attachMu.Unlock()
 
@@ -115,19 +130,14 @@ func (db *DB) attachmentsHandle(ctx context.Context, createIfMissing bool) (*sql
 
 	// A sidecar file can already exist but be behind CurrentVersion, or
 	// missing its application_id: an empty file created by an
-	// interrupted run, or one written by an older build. createIfMissing
-	// marks a write caller (AddAttachment, RemoveAttachment), both of
-	// which have already rejected a read-only db before reaching here,
-	// so this Upgrade never runs against a read-only connection. Writes
-	// must leave the sidecar fully migrated and self-identifying
-	// regardless of whether this call created the file or found it
-	// already there. Read callers only reach here when the file already
-	// exists (the !exists && !createIfMissing case returns above without
-	// opening anything) and intentionally do NOT migrate or touch
-	// application_id here: a read against a read-only db must succeed
-	// against an already-current sidecar without attempting a write, and
-	// adopting a stale sidecar is a write caller's job.
-	if createIfMissing {
+	// interrupted run, or one written by an older build. Every write
+	// caller (AddAttachment, RemoveAttachment, removeAttachmentsForCard)
+	// has already rejected a read-only db before reaching here, so this
+	// Upgrade never runs against a read-only connection. A brand-new file
+	// (!exists) is always migrated, since it starts at version 0
+	// regardless of what the caller asked for; an existing file is
+	// migrated only when the caller opted in via migrateIfExists.
+	if !exists || migrateIfExists {
 		if err := attachschema.Upgrade(ctx, sqlDB); err != nil {
 			sqlDB.Close()
 			return nil, fmt.Errorf("bdd: attachments: %w", err)
@@ -227,7 +237,7 @@ func (db *DB) AddAttachment(ctx context.Context, in AddAttachment) (*Attachment,
 	}
 	uuidStr := id.String()
 
-	sqlDB, err := db.attachmentsHandle(ctx, true)
+	sqlDB, err := db.attachmentsHandle(ctx, true, true)
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +273,7 @@ func (db *DB) Attachments(ctx context.Context, cardID string) ([]Attachment, err
 		return nil, err
 	}
 
-	sqlDB, err := db.attachmentsHandle(ctx, false)
+	sqlDB, err := db.attachmentsHandle(ctx, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +307,7 @@ func (db *DB) Attachment(ctx context.Context, uuidStr string) (*Attachment, erro
 		return nil, err
 	}
 
-	sqlDB, err := db.attachmentsHandle(ctx, false)
+	sqlDB, err := db.attachmentsHandle(ctx, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +332,7 @@ func (db *DB) AttachmentData(ctx context.Context, uuidStr string) ([]byte, error
 		return nil, err
 	}
 
-	sqlDB, err := db.attachmentsHandle(ctx, false)
+	sqlDB, err := db.attachmentsHandle(ctx, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +360,7 @@ func (db *DB) RemoveAttachment(ctx context.Context, uuidStr string) error {
 		return fmt.Errorf("bdd: remove attachment: database is read-only: %w", ErrInvalidArgument)
 	}
 
-	sqlDB, err := db.attachmentsHandle(ctx, false)
+	sqlDB, err := db.attachmentsHandle(ctx, false, true)
 	if err != nil {
 		return err
 	}
@@ -381,7 +391,7 @@ func (db *DB) RemoveAttachment(ctx context.Context, uuidStr string) error {
 // exist. Called from DeleteCard (mutation.go) only after the card's own
 // transaction has committed: see the ordering note at that call site.
 func (db *DB) removeAttachmentsForCard(ctx context.Context, cardID string) error {
-	sqlDB, err := db.attachmentsHandle(ctx, false)
+	sqlDB, err := db.attachmentsHandle(ctx, false, true)
 	if err != nil {
 		return err
 	}

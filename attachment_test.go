@@ -191,7 +191,7 @@ func TestAttachmentsOrdersByTimestampNotInsertionOrCreationUUID(t *testing.T) {
 	ctx := context.Background()
 	cardID := newTestCard(t, db)
 
-	sqlDB, err := db.attachmentsHandle(ctx, true)
+	sqlDB, err := db.attachmentsHandle(ctx, true, true)
 	if err != nil {
 		t.Fatalf("attachmentsHandle() error = %v", err)
 	}
@@ -535,6 +535,30 @@ func TestAddAttachmentAssignsApplicationIDToAdoptedZeroIDSidecar(t *testing.T) {
 	}
 	if appID != attachmentsApplicationID {
 		t.Fatalf("adopted sidecar PRAGMA application_id = %d, want %d", appID, attachmentsApplicationID)
+	}
+}
+
+func TestRemoveAttachmentMigratesExistingVersionZeroSidecar(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+
+	sidecar := filepath.Join(filepath.Dir(db.Path()), attachmentsFileName)
+	// Same setup as TestAddAttachmentMigratesExistingVersionZeroSidecar:
+	// a valid, empty SQLite file at PRAGMA user_version = 0, with no
+	// attachments table, simulating an interrupted first create.
+	// RemoveAttachment previously opened the sidecar with
+	// attachmentsHandle(ctx, false) (skipping migration) and hit "no
+	// such table: attachments" instead of ErrNotFound.
+	raw, err := sqlite.Open(ctx, sidecar, sqlite.Options{Pool: sqlite.PoolOneShot})
+	if err != nil {
+		t.Fatalf("sqlite.Open() error = %v", err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatalf("raw.Close() error = %v", err)
+	}
+
+	if err := db.RemoveAttachment(ctx, "unknown"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("RemoveAttachment() against an unmigrated existing sidecar: error = %v, want ErrNotFound", err)
 	}
 }
 
