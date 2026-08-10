@@ -52,6 +52,19 @@ type AddAttachment struct {
 	Data     []byte
 }
 
+// formatAttachmentTime renders t as UTC RFC3339 with a fixed-width 9-digit
+// fractional-second component (unlike the shared formatTime/RFC3339Nano,
+// which trims trailing zero digits). attachments.created_at is compared
+// with a plain lexicographic ORDER BY, so two rows created within the same
+// second must have their fractional seconds padded to equal width or the
+// string comparison stops reflecting chronological order (e.g. ".5909"
+// sorts after ".590958" even though it is earlier). parseTime still parses
+// this format, since RFC3339Nano's ".999999999" layout accepts any number
+// of fractional digits, fixed-width included.
+func formatAttachmentTime(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000000000Z07:00")
+}
+
 // attachmentsPath returns the sidecar database's path, alongside db's main
 // database file.
 func (db *DB) attachmentsPath() string {
@@ -100,30 +113,36 @@ func (db *DB) attachmentsHandle(ctx context.Context, createIfMissing bool) (*sql
 		return nil, fmt.Errorf("bdd: attachments: open %s: %w", path, err)
 	}
 
-	if !exists {
-		if _, err := sqlDB.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d", attachmentsApplicationID)); err != nil {
-			sqlDB.Close()
-			return nil, fmt.Errorf("bdd: attachments: %w", err)
-		}
-	}
-
-	// A sidecar file can already exist but be behind CurrentVersion: an
-	// empty file created by an interrupted run, or one written by an
-	// older build. createIfMissing marks a write caller (AddAttachment,
-	// RemoveAttachment), both of which have already rejected a read-only
-	// db before reaching here, so this Upgrade never runs against a
-	// read-only connection. Writes must leave the sidecar fully migrated
+	// A sidecar file can already exist but be behind CurrentVersion, or
+	// missing its application_id: an empty file created by an
+	// interrupted run, or one written by an older build. createIfMissing
+	// marks a write caller (AddAttachment, RemoveAttachment), both of
+	// which have already rejected a read-only db before reaching here,
+	// so this Upgrade never runs against a read-only connection. Writes
+	// must leave the sidecar fully migrated and self-identifying
 	// regardless of whether this call created the file or found it
 	// already there. Read callers only reach here when the file already
 	// exists (the !exists && !createIfMissing case returns above without
-	// opening anything) and intentionally do NOT migrate here: a read
-	// against a read-only db must succeed against an already-current
-	// sidecar without attempting a write, and migrating a stale sidecar
-	// is a write caller's job.
+	// opening anything) and intentionally do NOT migrate or touch
+	// application_id here: a read against a read-only db must succeed
+	// against an already-current sidecar without attempting a write, and
+	// adopting a stale sidecar is a write caller's job.
 	if createIfMissing {
 		if err := attachschema.Upgrade(ctx, sqlDB); err != nil {
 			sqlDB.Close()
 			return nil, fmt.Errorf("bdd: attachments: %w", err)
+		}
+
+		var appID int64
+		if err := sqlDB.QueryRowContext(ctx, "PRAGMA application_id").Scan(&appID); err != nil {
+			sqlDB.Close()
+			return nil, fmt.Errorf("bdd: attachments: %w", err)
+		}
+		if appID == 0 {
+			if _, err := sqlDB.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d", attachmentsApplicationID)); err != nil {
+				sqlDB.Close()
+				return nil, fmt.Errorf("bdd: attachments: %w", err)
+			}
 		}
 	}
 
@@ -214,7 +233,7 @@ func (db *DB) AddAttachment(ctx context.Context, in AddAttachment) (*Attachment,
 	}
 
 	now := time.Now().UTC()
-	nowStr := formatTime(now)
+	nowStr := formatAttachmentTime(now)
 
 	if err := sqlite.Retry(ctx, func() error {
 		_, err := sqlDB.ExecContext(ctx, `INSERT INTO attachments (uuid, card_id, filename, mime_type, size, created_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,

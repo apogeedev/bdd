@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/viq111/bdd/internal/sqlite"
 )
@@ -140,6 +143,90 @@ func TestAttachmentsListsOldestFirstAndEmptyForUnknownCard(t *testing.T) {
 	}
 	if len(emptyUnknown) != 0 {
 		t.Fatalf("Attachments() on unknown card = %+v, want empty", emptyUnknown)
+	}
+}
+
+// TestFormatAttachmentTimeSortsChronologicallyDespiteVariableFractionWidth
+// reproduces the exact scenario from review: RFC3339Nano trims trailing
+// zero digits from the fractional-second component, so two real
+// timestamps a few dozen microseconds apart within the same second -
+// 2026-08-10T23:06:38.5909Z and 2026-08-10T23:06:38.590958Z - land at
+// different string widths and sort out of chronological order under a
+// plain lexicographic comparison ("5909" > "590958"). formatAttachmentTime
+// must pad to a fixed width so ORDER BY created_at stays chronological.
+func TestFormatAttachmentTimeSortsChronologicallyDespiteVariableFractionWidth(t *testing.T) {
+	base := time.Date(2026, 8, 10, 23, 6, 38, 0, time.UTC)
+	earlier := base.Add(590900000 * time.Nanosecond) // .5909   (trailing zeros trimmed by RFC3339Nano)
+	later := base.Add(590958000 * time.Nanosecond)   // .590958
+
+	fe := formatAttachmentTime(earlier)
+	fl := formatAttachmentTime(later)
+
+	if len(fe) != len(fl) {
+		t.Fatalf("formatAttachmentTime widths differ: %q (%d) vs %q (%d), want equal width", fe, len(fe), fl, len(fl))
+	}
+	if !(fe < fl) {
+		t.Fatalf("formatAttachmentTime(earlier) = %q, formatAttachmentTime(later) = %q; want earlier < later lexicographically", fe, fl)
+	}
+
+	reparsedEarlier, err := parseTime(fe)
+	if err != nil {
+		t.Fatalf("parseTime(%q) error = %v", fe, err)
+	}
+	if !reparsedEarlier.Equal(earlier) {
+		t.Fatalf("parseTime(formatAttachmentTime(earlier)) = %v, want %v", reparsedEarlier, earlier)
+	}
+}
+
+// TestAttachmentsOrdersByTimestampNotInsertionOrCreationUUID inserts rows
+// directly with crafted, sub-second-apart created_at values (the same
+// variable-width-fraction pair from review) in reverse chronological
+// insertion order, and with UUIDs that are deliberately time-inverted
+// relative to created_at. If Attachments's ORDER BY relied on insertion
+// order, rowid, or fell back to the UUID tie-breaker for its primary
+// ordering, this would return the rows out of chronological order; it must
+// instead order strictly by created_at.
+func TestAttachmentsOrdersByTimestampNotInsertionOrCreationUUID(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	cardID := newTestCard(t, db)
+
+	sqlDB, err := db.attachmentsHandle(ctx, true)
+	if err != nil {
+		t.Fatalf("attachmentsHandle() error = %v", err)
+	}
+
+	base := time.Date(2026, 8, 10, 23, 6, 38, 0, time.UTC)
+	earlierTime := base.Add(590900000 * time.Nanosecond) // .5909
+	laterTime := base.Add(590958000 * time.Nanosecond)   // .590958
+
+	uuidForLater, err := uuid.NewV7()
+	if err != nil {
+		t.Fatalf("uuid.NewV7() error = %v", err)
+	}
+	uuidForEarlier, err := uuid.NewV7()
+	if err != nil {
+		t.Fatalf("uuid.NewV7() error = %v", err)
+	}
+	// uuidForLater was generated first, so it sorts before uuidForEarlier
+	// as a string; pairing it with the later created_at value means a
+	// UUID-based (or insertion-order) sort would put it first, the wrong
+	// answer.
+	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO attachments (uuid, card_id, filename, mime_type, size, created_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		uuidForLater.String(), cardID, "later.png", "image/png", int64(len(pngPayload())), formatAttachmentTime(laterTime), pngPayload()); err != nil {
+		t.Fatalf("insert later row: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO attachments (uuid, card_id, filename, mime_type, size, created_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		uuidForEarlier.String(), cardID, "earlier.png", "image/png", int64(len(pngPayload())), formatAttachmentTime(earlierTime), pngPayload()); err != nil {
+		t.Fatalf("insert earlier row: %v", err)
+	}
+
+	list, err := db.Attachments(ctx, cardID)
+	if err != nil {
+		t.Fatalf("Attachments() error = %v", err)
+	}
+	if len(list) != 2 || list[0].UUID != uuidForEarlier.String() || list[1].UUID != uuidForLater.String() {
+		t.Fatalf("Attachments() = %+v, want [earlier(%s), later(%s)] in chronological order", list, uuidForEarlier, uuidForLater)
 	}
 }
 
@@ -411,6 +498,43 @@ func TestAddAttachmentMigratesExistingVersionZeroSidecar(t *testing.T) {
 	}
 	if !bytes.Equal(got, pngPayload()) {
 		t.Fatalf("AttachmentData() = %v, want %v", got, pngPayload())
+	}
+}
+
+func TestAddAttachmentAssignsApplicationIDToAdoptedZeroIDSidecar(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	cardID := newTestCard(t, db)
+
+	sidecar := filepath.Join(filepath.Dir(db.Path()), attachmentsFileName)
+	// Same setup as TestAddAttachmentMigratesExistingVersionZeroSidecar:
+	// an interrupted run leaves a valid, empty SQLite file with
+	// application_id left at SQLite's default of 0.
+	raw, err := sqlite.Open(ctx, sidecar, sqlite.Options{Pool: sqlite.PoolOneShot})
+	if err != nil {
+		t.Fatalf("sqlite.Open() error = %v", err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatalf("raw.Close() error = %v", err)
+	}
+
+	if _, err := db.AddAttachment(ctx, AddAttachment{CardID: cardID, Filename: "shot.png", Data: pngPayload()}); err != nil {
+		t.Fatalf("AddAttachment() against an adopted sidecar: error = %v", err)
+	}
+	db.Close()
+
+	verify, err := sqlite.Open(ctx, sidecar, sqlite.Options{Pool: sqlite.PoolOneShot, ReadOnly: true})
+	if err != nil {
+		t.Fatalf("sqlite.Open() for verification: error = %v", err)
+	}
+	defer verify.Close()
+
+	var appID int64
+	if err := verify.QueryRowContext(ctx, "PRAGMA application_id").Scan(&appID); err != nil {
+		t.Fatalf("PRAGMA application_id: error = %v", err)
+	}
+	if appID != attachmentsApplicationID {
+		t.Fatalf("adopted sidecar PRAGMA application_id = %d, want %d", appID, attachmentsApplicationID)
 	}
 }
 
