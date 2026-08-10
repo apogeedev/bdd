@@ -19,6 +19,10 @@ import (
 const (
 	ConfigKeyStatusCustom = "status.custom"
 	ConfigKeyTypesCustom  = "types.custom"
+
+	// ConfigKeyAttachmentMaxBytes overrides the default per-attachment size
+	// cap enforced by AddAttachment (attachment.go).
+	ConfigKeyAttachmentMaxBytes = "attachment.max_bytes"
 )
 
 // ConfigEntry is one key/value pair as returned by ConfigList.

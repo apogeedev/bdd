@@ -740,6 +740,18 @@ func (db *DB) DeleteCard(ctx context.Context, id string, actor string, force boo
 	if err != nil {
 		return nil, translateWriteErr(err, "delete card")
 	}
+
+	// Attachments live in a separate database file (attachment.go), so
+	// there is no foreign key to cascade the delete automatically. The card
+	// transaction above must commit first and this cleanup run second: the
+	// reverse order would risk destroying attachments for a card whose
+	// delete then fails, which is real data loss, whereas a crash between
+	// the two leaves at most harmless orphan rows unreachable by any UUID
+	// still held by a caller.
+	if err := db.removeAttachmentsForCard(ctx, id); err != nil {
+		return nil, fmt.Errorf("bdd: delete card: removing attachments: %w", err)
+	}
+
 	return result, nil
 }
 

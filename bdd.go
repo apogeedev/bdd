@@ -23,9 +23,15 @@ import (
 // bddDirName and bddFileName are the fixed workspace-relative location of a
 // bdd database: <workspace>/.bdd/bdd.sqlite. The fixed name means Open never
 // has to parse a bootstrap config file to find the database.
+//
+// attachmentsFileName is the sidecar database that holds card attachment
+// blobs, kept as a separate file beside bdd.sqlite (see attachment.go) so
+// the main schema's exhaustive table/index contract
+// (tools/migrate/internal/bddsink/schema_v1.go) never has to change.
 const (
-	bddDirName  = ".bdd"
-	bddFileName = "bdd.sqlite"
+	bddDirName          = ".bdd"
+	bddFileName         = "bdd.sqlite"
+	attachmentsFileName = "attachments.sqlite"
 )
 
 // OpenOptions configures Open.
@@ -60,6 +66,14 @@ type DB struct {
 	prefixOnce sync.Once
 	prefix     string
 	prefixErr  error
+
+	// attachMu guards lazy open of the attachments sidecar database. It is
+	// a plain mutex rather than a sync.Once because a read path must be
+	// able to observe the sidecar file being created by a later write
+	// without ever having "used up" a Once on a false negative; see
+	// attachmentsHandle in attachment.go.
+	attachMu  sync.Mutex
+	attachSQL *sql.DB
 }
 
 // ready reports whether db can serve a card mutation/read: not closed, and
@@ -170,7 +184,19 @@ func (db *DB) Close() error {
 		return nil
 	}
 	db.closed = true
-	return db.sql.Close()
+
+	err := db.sql.Close()
+
+	db.attachMu.Lock()
+	attachSQL := db.attachSQL
+	db.attachMu.Unlock()
+	if attachSQL != nil {
+		if attachErr := attachSQL.Close(); err == nil {
+			err = attachErr
+		}
+	}
+
+	return err
 }
 
 // Upgrade applies every pending schema migration to bring the database to
