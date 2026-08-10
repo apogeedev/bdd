@@ -101,11 +101,27 @@ func (db *DB) attachmentsHandle(ctx context.Context, createIfMissing bool) (*sql
 	}
 
 	if !exists {
-		if err := attachschema.Upgrade(ctx, sqlDB); err != nil {
+		if _, err := sqlDB.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d", attachmentsApplicationID)); err != nil {
 			sqlDB.Close()
 			return nil, fmt.Errorf("bdd: attachments: %w", err)
 		}
-		if _, err := sqlDB.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d", attachmentsApplicationID)); err != nil {
+	}
+
+	// A sidecar file can already exist but be behind CurrentVersion: an
+	// empty file created by an interrupted run, or one written by an
+	// older build. createIfMissing marks a write caller (AddAttachment,
+	// RemoveAttachment), both of which have already rejected a read-only
+	// db before reaching here, so this Upgrade never runs against a
+	// read-only connection. Writes must leave the sidecar fully migrated
+	// regardless of whether this call created the file or found it
+	// already there. Read callers only reach here when the file already
+	// exists (the !exists && !createIfMissing case returns above without
+	// opening anything) and intentionally do NOT migrate here: a read
+	// against a read-only db must succeed against an already-current
+	// sidecar without attempting a write, and migrating a stale sidecar
+	// is a write caller's job.
+	if createIfMissing {
+		if err := attachschema.Upgrade(ctx, sqlDB); err != nil {
 			sqlDB.Close()
 			return nil, fmt.Errorf("bdd: attachments: %w", err)
 		}

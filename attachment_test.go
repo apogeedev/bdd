@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/viq111/bdd/internal/sqlite"
 )
 
 func newTestCard(t *testing.T, db *DB) string {
@@ -376,6 +378,39 @@ func TestAttachmentsDoesNotOpenSidecarWhenAbsent(t *testing.T) {
 	sidecar := filepath.Join(filepath.Dir(db.Path()), attachmentsFileName)
 	if _, err := os.Stat(sidecar); !os.IsNotExist(err) {
 		t.Fatalf("sidecar created by a read on an attachment-free workspace: err = %v", err)
+	}
+}
+
+func TestAddAttachmentMigratesExistingVersionZeroSidecar(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	cardID := newTestCard(t, db)
+
+	sidecar := filepath.Join(filepath.Dir(db.Path()), attachmentsFileName)
+	// Simulate a sidecar file that exists on disk but was never migrated:
+	// an interrupted run, or a file left behind by a build that predates
+	// the attachments table. Opening it directly (bypassing AddAttachment)
+	// and closing it immediately leaves a valid, empty SQLite file at
+	// PRAGMA user_version = 0, with no attachments table.
+	raw, err := sqlite.Open(ctx, sidecar, sqlite.Options{Pool: sqlite.PoolOneShot})
+	if err != nil {
+		t.Fatalf("sqlite.Open() error = %v", err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatalf("raw.Close() error = %v", err)
+	}
+
+	added, err := db.AddAttachment(ctx, AddAttachment{CardID: cardID, Filename: "shot.png", Data: pngPayload()})
+	if err != nil {
+		t.Fatalf("AddAttachment() against an unmigrated existing sidecar: error = %v", err)
+	}
+
+	got, err := db.AttachmentData(ctx, added.UUID)
+	if err != nil {
+		t.Fatalf("AttachmentData() error = %v", err)
+	}
+	if !bytes.Equal(got, pngPayload()) {
+		t.Fatalf("AttachmentData() = %v, want %v", got, pngPayload())
 	}
 }
 
