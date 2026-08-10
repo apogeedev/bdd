@@ -33,6 +33,12 @@ func runCardShow(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) i
 		return ExitCode(err)
 	}
 
-	result := ShowResult{CardResult: toCardResult(card), Notes: toNoteResults(notes)}
+	attachments, err := db.Attachments(ctx, id)
+	if err != nil {
+		s.Errorf("bdd: show: %v\n", err)
+		return ExitCode(err)
+	}
+
+	result := ShowResult{CardResult: toCardResult(card), Notes: toNoteResults(notes), Attachments: toAttachmentResults(attachments)}
 	return emitShow(s, result, workspaceDir(db.Path()))
 }

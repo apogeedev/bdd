@@ -443,6 +443,34 @@ func buildCommands(global GlobalFlags, streams *Streams, rawArgs []string) []*co
 				"  bdd label list bdd-a1b", runCardLabelList, global, streams, rawArgs, nil),
 		),
 
+		newGroup("attachment", "Manage a card's binary attachments",
+			"Add, save, show, or remove a card's binary attachments (screenshots and\nother files), addressed by UUID rather than by card id.",
+			`  bdd attachment add bdd-a1b ./shot.png
+  cat shot.png | bdd attachment add bdd-a1b - --filename shot.png
+  bdd attachment show <uuid> --data > out.png`,
+			runAttachment, global, streams, rawArgs,
+			newLeaf("add <card_id> <path>", "Add an attachment to a card",
+				"Read the file at <path> and attach it to <card_id>; the stored filename\ndefaults to the basename of <path>. A literal \"-\" as <path> reads raw\nbinary from stdin instead, in which case --filename is required. --mime is\noptional in both modes; when omitted the library sniffs it from the data.",
+				`  bdd attachment add bdd-a1b ./shot.png
+  cat shot.png | bdd attachment add bdd-a1b - --filename shot.png --mime image/png`,
+				runAttachmentAdd, global, streams, rawArgs, func(f *pflag.FlagSet) {
+					f.String("filename", "", "attachment filename (required when <path> is \"-\")")
+					f.String("mime", "", "MIME type to store verbatim (default: sniffed from the data)")
+				}),
+			newLeaf("save <uuid> <path>", "Write an attachment's bytes to a file",
+				"Write the attachment identified by <uuid> to <path>, overwriting any\nexisting file there.",
+				"  bdd attachment save <uuid> ./out.png", runAttachmentSave, global, streams, rawArgs, nil),
+			newLeaf("show <uuid>", "Show an attachment's metadata or bytes",
+				"Print the metadata (uuid, card id, filename, mime type, size, created_at)\nfor the attachment identified by <uuid>. --data writes the raw bytes to\nstdout instead, for redirecting to a file or a pipe; --data cannot be\ncombined with --json.",
+				"  bdd attachment show <uuid>\n  bdd attachment show <uuid> --data > out.png",
+				runAttachmentShow, global, streams, rawArgs, func(f *pflag.FlagSet) {
+					f.Bool("data", false, "write the raw attachment bytes to stdout instead of metadata")
+				}),
+			newLeaf("remove <uuid>", "Delete an attachment",
+				"Delete the attachment identified by <uuid>.",
+				"  bdd attachment remove <uuid>", runAttachmentRemove, global, streams, rawArgs, nil),
+		),
+
 		newLeaf("delete <id>", "Hard-delete a card and its edges",
 			"Permanently delete the card at <id> and its parent/child edges. Requires\n--force to acknowledge the destructive, irreversible operation.",
 			"  bdd delete bdd-a1b --force", runCardDelete, global, streams, rawArgs, func(f *pflag.FlagSet) {

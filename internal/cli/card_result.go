@@ -79,10 +79,13 @@ type NoteResult struct {
 }
 
 // ShowResult is the JSON/human result of `bdd show`: the full card plus its
-// note log.
+// note log and attachments. Attachments uses omitempty so a card with none
+// leaves the field absent rather than emitting null or an empty-array noise
+// field.
 type ShowResult struct {
 	CardResult
-	Notes []NoteResult `json:"notes"`
+	Notes       []NoteResult       `json:"notes"`
+	Attachments []AttachmentResult `json:"attachments,omitempty"`
 }
 
 // EventResult is one entry of the JSON/human result of `bdd history`.
@@ -269,6 +272,13 @@ func emitShow(s *Streams, r ShowResult, workspaceRoot string) int {
 			for _, line := range strings.Split(sanitizeForTerminal(n.Body), "\n") {
 				fmt.Fprintf(s.Stdout, "      %s\n", line)
 			}
+		}
+	}
+	if len(r.Attachments) > 0 {
+		fmt.Fprintln(s.Stdout)
+		fmt.Fprintln(s.Stdout, "attachments:")
+		for _, a := range r.Attachments {
+			fmt.Fprintf(s.Stdout, "  %s  %s  %s  %s\n", sanitizeForTerminal(a.Filename), a.UUID, sanitizeForTerminal(a.MimeType), formatAttachmentSize(a.Size))
 		}
 	}
 	return ExitSuccess

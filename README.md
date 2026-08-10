@@ -18,6 +18,7 @@ latency treated as a first-class requirement.
 - [Statuses and categories](#statuses-and-categories)
 - [Memories](#memories)
 - [Runes](#runes)
+- [Attachments](#attachments)
 - [Worktree field](#worktree-field)
 - [Git backup and restore](#git-backup-and-restore)
 - [Go library](#go-library)
@@ -62,11 +63,16 @@ bdd show "$DEMO_BUG"
 ```text
 <workspace>/.bdd/
   bdd.sqlite
+  attachments.sqlite
 ```
 
 All workspace configuration — the ID prefix, custom statuses, custom types,
 and memories — lives in that one SQLite file; there is no separate
-JSON/YAML config file to parse before opening the database. The CLI starts
+JSON/YAML config file to parse before opening the database.
+`attachments.sqlite` is a sidecar database holding binary attachment blobs
+(see [Attachments](#attachments)); it is created lazily on the first `bdd
+attachment add` and is absent from a workspace that has never used
+attachments. The CLI starts
 at `--workspace`/`-C` (default: the `BDD_WORKSPACE` environment variable if
 set and non-empty, else the current directory) and walks upward looking for
 `.bdd/bdd.sqlite`, stopping at the filesystem root. An explicit
@@ -318,6 +324,54 @@ prime`'s compact manifest surfaces an enabled rune: `required` inlines the
 full body every session, `optional` includes only a key/title/kind/revision
 summary, and `never` omits it entirely. A disabled rune is never surfaced
 by prime regardless of this setting.
+
+## Attachments
+
+An attachment is a binary artifact (mostly screenshots) attached once to a
+card and read back later — added either from a file path or by piping raw
+bytes on stdin, and retrieved either to a file or to stdout for piping.
+Attachments live in `attachments.sqlite`, a sidecar database alongside
+`bdd.sqlite` (see [Workspace layout](#workspace-layout)), and are addressed
+by UUID rather than by card id; the only way to discover a card's
+attachments is `bdd show <id>`, there is no `bdd attachment list`.
+
+```sh
+bdd attachment add bdd-a1b ./shot.png
+cat shot.png | bdd attachment add bdd-a1b - --filename shot.png --mime image/png
+
+bdd attachment show <uuid>
+bdd attachment show <uuid> --data > out.png
+
+bdd attachment save <uuid> ./out.png
+
+bdd attachment remove <uuid>
+```
+
+`add <card_id> <path>` reads the file at `<path>` and stores it under a
+filename that defaults to `filepath.Base(path)`; a literal `-` as `<path>`
+reads raw binary from stdin instead, and `--filename` is required in that
+mode since there is no path to derive one from. `--mime` is optional in
+both modes — when omitted, the library sniffs it from the data. `add`
+prints the new attachment's UUID.
+
+`save <uuid> <path>` writes the attachment's bytes to `<path>`, atomically
+(a temp file beside the destination, renamed into place), overwriting any
+existing file there; `<path>` naming an existing directory is a usage
+error. `show <uuid>` prints the attachment's metadata (uuid, card id,
+filename, mime type, size, created_at); `--data` writes the raw bytes to
+stdout instead — nothing else, no trailing newline, no sanitization — so it
+composes with a redirect (`bdd attachment show <uuid> --data > out.png`);
+`--data` cannot be combined with `--json`. `remove <uuid>` deletes the
+attachment.
+
+`bdd show <id>` gains an `attachments:` section listing each attachment's
+filename, uuid, mime type, and size, oldest first, and omits the section
+entirely when the card has none; under `--json` the `attachments` field is
+present with the same data or absent (never `null`) when there are none.
+Removing a card removes its attachments along with it. A per-attachment
+size cap applies (configurable via `bdd config set attachment.max_bytes
+<n>`); exceeding it fails with a message naming both the payload size and
+the limit.
 
 ## Worktree field
 
