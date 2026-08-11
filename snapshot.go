@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/viq111/bdd/internal/attachschema"
 	"github.com/viq111/bdd/internal/schema"
 	"github.com/viq111/bdd/internal/sqlite"
 )
@@ -72,7 +73,53 @@ func (db *DB) Snapshot(ctx context.Context, opts SnapshotOptions) (*SnapshotResu
 		return nil, fmt.Errorf("bdd: snapshot: %w", err)
 	}
 
+	// The attachments sidecar, when this workspace has ever used one, gets
+	// its own snapshot file beside dest. A failure here is reported (and
+	// leaves a non-zero exit at the CLI), but the main backup written above
+	// is left in place rather than rolled back: a valid main backup is
+	// strictly better than no backup, and deleting it on this secondary
+	// failure could destroy the caller's only good copy.
+	if err := db.snapshotAttachments(ctx, dest); err != nil {
+		return nil, fmt.Errorf("bdd: snapshot: %w", err)
+	}
+
 	return &SnapshotResult{Path: dest, SchemaVersion: version, CreatedAt: time.Now().UTC()}, nil
+}
+
+// attachmentsBackupPath derives the attachments sidecar's snapshot/backup
+// path from the main database's, inserting "_attachments" before the
+// extension: <dir>/bdd_backup.sqlite pairs with
+// <dir>/bdd_backup_attachments.sqlite, keeping the two files' shared prefix
+// obvious in a directory listing.
+func attachmentsBackupPath(mainPath string) string {
+	ext := filepath.Ext(mainPath)
+	base := strings.TrimSuffix(mainPath, ext)
+	return base + "_attachments" + ext
+}
+
+// snapshotAttachments writes a snapshot of db's attachments sidecar beside
+// dest, named per attachmentsBackupPath, but only if the sidecar file
+// exists: a workspace that has never stored an attachment produces no
+// _attachments backup, so Snapshot's output for such a workspace is
+// unchanged from before attachments existed.
+func (db *DB) snapshotAttachments(ctx context.Context, dest string) error {
+	if _, err := os.Stat(db.attachmentsPath()); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+
+	attachSQL, err := db.attachmentsHandle(ctx, false, false)
+	if err != nil {
+		return err
+	}
+	if attachSQL == nil {
+		return nil
+	}
+
+	_, err = snapshotInto(ctx, attachSQL, attachmentsBackupPath(dest))
+	return err
 }
 
 // RestoreOptions configures Restore.
@@ -143,6 +190,30 @@ func Restore(ctx context.Context, opts RestoreOptions) (*RestoreResult, error) {
 	}
 	if current := schema.CurrentVersion(); version > current {
 		return nil, fmt.Errorf("bdd: restore: snapshot schema version %d is newer than this build supports (%d): %w", version, current, ErrSchemaTooNew)
+	}
+
+	// An attachments sidecar backup, if present, sits beside Source and is
+	// named per attachmentsBackupPath. It is optional: an attachments-free
+	// backup is a legitimate, common input, not an error. When present,
+	// validate it now, alongside Source and before touching anything, so a
+	// corrupt attachments backup fails the whole restore before any
+	// installation begins rather than leaving a half-restored workspace.
+	attachSource := attachmentsBackupPath(source)
+	hasAttachSource := true
+	if _, err := os.Stat(attachSource); err != nil {
+		if !os.IsNotExist(err) {
+			return nil, fmt.Errorf("bdd: restore: %w", err)
+		}
+		hasAttachSource = false
+	}
+	if hasAttachSource {
+		attachVersion, err := verifyAttachmentsSnapshotFile(ctx, attachSource)
+		if err != nil {
+			return nil, fmt.Errorf("bdd: restore: validating %s: %w", attachSource, err)
+		}
+		if current := attachschema.CurrentVersion(); attachVersion > current {
+			return nil, fmt.Errorf("bdd: restore: attachments snapshot schema version %d is newer than this build supports (%d): %w", attachVersion, current, ErrSchemaTooNew)
+		}
 	}
 
 	target, err := resolveRestoreTarget(opts)
@@ -235,7 +306,45 @@ func Restore(ctx context.Context, opts RestoreOptions) (*RestoreResult, error) {
 	os.Remove(target + "-wal")
 	os.Remove(target + "-shm")
 
+	if hasAttachSource {
+		attachTarget := filepath.Join(targetDir, attachmentsFileName)
+		if err := installAttachmentsBackup(attachSource, attachTarget); err != nil {
+			return nil, fmt.Errorf("bdd: restore: installing %s: %w", attachTarget, err)
+		}
+	}
+
 	return &RestoreResult{Path: target, BackupPath: backupPath, SchemaVersion: version}, nil
+}
+
+// installAttachmentsBackup atomically installs the already-validated
+// attachments sidecar backup at src as target: staged into a temp file
+// beside target, fsynced, then renamed into place, mirroring the
+// crash-safety property snapshotInto and the main Restore path preserve —
+// a failure at any point before the rename leaves target untouched.
+func installAttachmentsBackup(src, target string) error {
+	targetDir := filepath.Dir(target)
+	tmpPath, err := reserveTempPath(targetDir, "bdd-restore-attachments-*.sqlite.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmpPath)
+
+	if err := copyFile(src, tmpPath); err != nil {
+		return fmt.Errorf("copying %s: %w", src, err)
+	}
+	if err := fsyncPath(tmpPath); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		return fmt.Errorf("installing %s: %w", target, err)
+	}
+	if err := fsyncPath(targetDir); err != nil {
+		return err
+	}
+
+	os.Remove(target + "-wal")
+	os.Remove(target + "-shm")
+	return nil
 }
 
 // resolveRestoreTarget determines the database path Restore installs
@@ -381,6 +490,32 @@ func verifySnapshotFile(ctx context.Context, path string) (int, error) {
 	}
 
 	version, err := schema.ReadVersion(ctx, conn)
+	if err != nil {
+		return 0, fmt.Errorf("reading schema version of %s: %w", path, err)
+	}
+	return version, nil
+}
+
+// verifyAttachmentsSnapshotFile is verifySnapshotFile's counterpart for the
+// attachments sidecar: same read-only open and integrity_check, but reads
+// its schema version via attachschema (the sidecar's own, independent
+// migration set) rather than schema (the main database's).
+func verifyAttachmentsSnapshotFile(ctx context.Context, path string) (int, error) {
+	conn, err := sqlite.Open(ctx, path, sqlite.Options{Pool: sqlite.PoolOneShot, ReadOnly: true, SkipJournalMode: true})
+	if err != nil {
+		return 0, fmt.Errorf("opening %s: %w", path, err)
+	}
+	defer conn.Close()
+
+	var result string
+	if err := conn.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&result); err != nil {
+		return 0, fmt.Errorf("integrity check %s: %w", path, err)
+	}
+	if result != "ok" {
+		return 0, fmt.Errorf("integrity check %s failed: %s", path, result)
+	}
+
+	version, err := attachschema.ReadVersion(ctx, conn)
 	if err != nil {
 		return 0, fmt.Errorf("reading schema version of %s: %w", path, err)
 	}

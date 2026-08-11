@@ -1,6 +1,7 @@
 package bdd
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/viq111/bdd/internal/attachschema"
 	"github.com/viq111/bdd/internal/schema"
 	"github.com/viq111/bdd/internal/sqlite"
 	_ "modernc.org/sqlite"
@@ -588,5 +590,326 @@ func TestRestoreRejectsConcurrentOpenDuringHandoffWindow(t *testing.T) {
 	}
 	if !sqlite.IsBusy(concurrentErr) {
 		t.Fatalf("concurrent open during handoff window error = %v, want SQLITE_BUSY", concurrentErr)
+	}
+}
+
+func TestSnapshotWritesAttachmentsSidecarWhenPresent(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer db.Close()
+
+	card, err := db.CreateCard(ctx, CreateCard{Title: "t", Type: CardTypeChore, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	if _, err := db.AddAttachment(ctx, AddAttachment{CardID: card.ID, Filename: "f.bin", Data: []byte("payload")}); err != nil {
+		t.Fatalf("AddAttachment() error = %v", err)
+	}
+
+	out := filepath.Join(dir, "snap.sqlite")
+	if _, err := db.Snapshot(ctx, SnapshotOptions{Output: out}); err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+
+	attachOut := attachmentsBackupPath(out)
+	raw, err := sql.Open(sqlite.DriverName, attachOut)
+	if err != nil {
+		t.Fatalf("sql.Open(%s) error = %v", attachOut, err)
+	}
+	defer raw.Close()
+
+	var result string
+	if err := raw.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&result); err != nil {
+		t.Fatalf("integrity_check: %v", err)
+	}
+	if result != "ok" {
+		t.Fatalf("integrity_check = %q, want ok", result)
+	}
+
+	var filename string
+	if err := raw.QueryRowContext(ctx, "SELECT filename FROM attachments WHERE card_id = ?", card.ID).Scan(&filename); err != nil {
+		t.Fatalf("reading attachment from snapshot: %v", err)
+	}
+	if filename != "f.bin" {
+		t.Fatalf("filename = %q, want %q", filename, "f.bin")
+	}
+}
+
+func TestSnapshotOmitsAttachmentsSidecarWhenAbsent(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer db.Close()
+
+	out := filepath.Join(dir, "snap.sqlite")
+	if _, err := db.Snapshot(ctx, SnapshotOptions{Output: out}); err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+
+	if _, err := os.Stat(out); err != nil {
+		t.Fatalf("expected main backup at %s: %v", out, err)
+	}
+	attachOut := attachmentsBackupPath(out)
+	if _, err := os.Stat(attachOut); !os.IsNotExist(err) {
+		t.Fatalf("expected no attachments backup at %s, stat err = %v", attachOut, err)
+	}
+}
+
+func TestSnapshotAttachmentsFailureLeavesMainBackupInPlace(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer db.Close()
+
+	card, err := db.CreateCard(ctx, CreateCard{Title: "t", Type: CardTypeChore, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	if _, err := db.AddAttachment(ctx, AddAttachment{CardID: card.ID, Filename: "f.bin", Data: []byte("payload")}); err != nil {
+		t.Fatalf("AddAttachment() error = %v", err)
+	}
+
+	out := filepath.Join(dir, "snap.sqlite")
+	attachOut := attachmentsBackupPath(out)
+	// A directory sitting at the attachments backup's destination makes the
+	// atomic rename inside snapshotInto fail, forcing the attachments
+	// snapshot to fail after the main one has already succeeded.
+	if err := os.Mkdir(attachOut, 0o755); err != nil {
+		t.Fatalf("os.Mkdir(%s) error = %v", attachOut, err)
+	}
+
+	if _, err := db.Snapshot(ctx, SnapshotOptions{Output: out}); err == nil {
+		t.Fatal("Snapshot() error = nil, want an error from the failed attachments backup")
+	}
+
+	if _, err := os.Stat(out); err != nil {
+		t.Fatalf("expected main backup to remain at %s despite attachments failure: %v", out, err)
+	}
+}
+
+func TestRestoreRoundTripsAttachmentData(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+
+	card, err := db.CreateCard(ctx, CreateCard{Title: "t", Type: CardTypeChore, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	payload := []byte("attachment payload bytes")
+	added, err := db.AddAttachment(ctx, AddAttachment{CardID: card.ID, Filename: "f.bin", Data: payload})
+	if err != nil {
+		t.Fatalf("AddAttachment() error = %v", err)
+	}
+
+	snapPath := filepath.Join(dir, "snap.sqlite")
+	if _, err := db.Snapshot(ctx, SnapshotOptions{Output: snapPath}); err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+	db.Close()
+
+	freshDir := t.TempDir()
+	if _, err := Restore(ctx, RestoreOptions{Workspace: freshDir, Source: snapPath}); err != nil {
+		t.Fatalf("Restore() error = %v", err)
+	}
+
+	reopened, err := Open(ctx, OpenOptions{Path: filepath.Join(freshDir, ".bdd", "bdd.sqlite")})
+	if err != nil {
+		t.Fatalf("Open() after restore error = %v", err)
+	}
+	defer reopened.Close()
+
+	data, err := reopened.AttachmentData(ctx, added.UUID)
+	if err != nil {
+		t.Fatalf("AttachmentData() after restore error = %v", err)
+	}
+	if !bytes.Equal(data, payload) {
+		t.Fatalf("restored attachment data = %q, want %q", data, payload)
+	}
+
+	attachments, err := reopened.Attachments(ctx, card.ID)
+	if err != nil {
+		t.Fatalf("Attachments() after restore error = %v", err)
+	}
+	if len(attachments) != 1 || attachments[0].UUID != added.UUID {
+		t.Fatalf("Attachments() after restore = %+v, want one attachment %s", attachments, added.UUID)
+	}
+}
+
+func TestRestoreWithoutAttachmentsSiblingSucceeds(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	snapPath := filepath.Join(dir, "snap.sqlite")
+	if _, err := db.Snapshot(ctx, SnapshotOptions{Output: snapPath}); err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+	db.Close()
+
+	if _, err := os.Stat(attachmentsBackupPath(snapPath)); !os.IsNotExist(err) {
+		t.Fatalf("expected no attachments sibling at %s", attachmentsBackupPath(snapPath))
+	}
+
+	freshDir := t.TempDir()
+	result, err := Restore(ctx, RestoreOptions{Workspace: freshDir, Source: snapPath})
+	if err != nil {
+		t.Fatalf("Restore() error = %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(filepath.Dir(result.Path), attachmentsFileName)); !os.IsNotExist(err) {
+		t.Fatalf("expected no attachments sidecar installed for an attachments-free backup")
+	}
+}
+
+func TestRestoreFailsForCorruptAttachmentsSiblingBeforeInstallingAnything(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	if _, err := db.CreateMemory(ctx, Remember{Key: "hello", Body: "world", Actor: "tester"}); err != nil {
+		t.Fatalf("CreateMemory() error = %v", err)
+	}
+	snapPath := filepath.Join(dir, "snap.sqlite")
+	if _, err := db.Snapshot(ctx, SnapshotOptions{Output: snapPath}); err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+	db.Close()
+
+	if err := os.WriteFile(attachmentsBackupPath(snapPath), []byte("not a database"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	targetDir := t.TempDir()
+	target, err := Init(ctx, InitOptions{Workspace: targetDir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	target.Close()
+
+	dbPath := filepath.Join(targetDir, ".bdd", "bdd.sqlite")
+	before, err := os.ReadFile(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Restore(ctx, RestoreOptions{Path: dbPath, Source: snapPath}); err == nil {
+		t.Fatal("Restore() error = nil, want an error for a corrupt attachments sibling")
+	}
+
+	after, err := os.ReadFile(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("target database changed despite Restore failing on a corrupt attachments sibling")
+	}
+	backupCandidate := filepath.Join(targetDir, ".bdd", DefaultSnapshotName)
+	if _, err := os.Stat(backupCandidate); !os.IsNotExist(err) {
+		t.Fatalf("expected no pre-restore backup at %s; validation should fail before any writes", backupCandidate)
+	}
+	if _, err := os.Stat(filepath.Join(targetDir, ".bdd", attachmentsFileName)); !os.IsNotExist(err) {
+		t.Fatalf("expected no attachments sidecar installed after a failed restore")
+	}
+}
+
+func TestRestoreExplicitSourceResolvesAttachmentsSiblingRelativeToSource(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	card, err := db.CreateCard(ctx, CreateCard{Title: "t", Type: CardTypeChore, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	payload := []byte("payload from another directory")
+	added, err := db.AddAttachment(ctx, AddAttachment{CardID: card.ID, Filename: "f.bin", Data: payload})
+	if err != nil {
+		t.Fatalf("AddAttachment() error = %v", err)
+	}
+
+	sourceDir := t.TempDir()
+	snapPath := filepath.Join(sourceDir, "main.sqlite")
+	if _, err := db.Snapshot(ctx, SnapshotOptions{Output: snapPath}); err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+	db.Close()
+
+	if _, err := os.Stat(attachmentsBackupPath(snapPath)); err != nil {
+		t.Fatalf("expected attachments sibling beside %s: %v", snapPath, err)
+	}
+
+	freshDir := t.TempDir()
+	if _, err := Restore(ctx, RestoreOptions{Workspace: freshDir, Source: snapPath}); err != nil {
+		t.Fatalf("Restore() error = %v", err)
+	}
+
+	reopened, err := Open(ctx, OpenOptions{Path: filepath.Join(freshDir, ".bdd", "bdd.sqlite")})
+	if err != nil {
+		t.Fatalf("Open() after restore error = %v", err)
+	}
+	defer reopened.Close()
+
+	data, err := reopened.AttachmentData(ctx, added.UUID)
+	if err != nil {
+		t.Fatalf("AttachmentData() after restore error = %v", err)
+	}
+	if !bytes.Equal(data, payload) {
+		t.Fatalf("restored attachment data = %q, want %q", data, payload)
+	}
+}
+
+func TestVerifyAttachmentsSnapshotFileRejectsNewerSchemaVersion(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	futurePath := filepath.Join(dir, "future-attachments.sqlite")
+	raw, err := sql.Open(sqlite.DriverName, futurePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	if err := attachschema.Upgrade(ctx, raw); err != nil {
+		raw.Close()
+		t.Fatalf("attachschema.Upgrade() error = %v", err)
+	}
+	future := attachschema.CurrentVersion() + 1
+	if _, err := raw.ExecContext(ctx, "PRAGMA user_version = "+strconv.Itoa(future)); err != nil {
+		raw.Close()
+		t.Fatalf("bumping user_version: %v", err)
+	}
+	raw.Close()
+
+	version, err := verifyAttachmentsSnapshotFile(ctx, futurePath)
+	if err != nil {
+		t.Fatalf("verifyAttachmentsSnapshotFile() error = %v", err)
+	}
+	if version != future {
+		t.Fatalf("verifyAttachmentsSnapshotFile() version = %d, want %d", version, future)
 	}
 }

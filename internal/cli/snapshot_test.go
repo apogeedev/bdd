@@ -208,6 +208,64 @@ func TestSnapshotThenRestoreRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSnapshotThenRestoreRoundTripsAttachment(t *testing.T) {
+	srcDir := t.TempDir()
+	initWorkspace(t, srcDir)
+	cardID := createCard(t, srcDir, "--type", "chore", "attach target")
+
+	payload := pngBytes("attachment backup round trip")
+	f, err := os.CreateTemp(t.TempDir(), "shot-*.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	stdout, _ := runCLI(t, srcDir, ExitSuccess, "attachment", "add", cardID, f.Name())
+	uuid := strings.TrimSpace(stdout)
+
+	stdout, stderr := runCLI(t, srcDir, ExitSuccess, "--json", "snapshot")
+	if stderr != "" {
+		t.Fatalf("stderr = %q, want empty", stderr)
+	}
+	var snap SnapshotResult
+	if err := json.Unmarshal([]byte(stdout), &snap); err != nil {
+		t.Fatalf("json.Unmarshal error = %v", err)
+	}
+
+	attachBackup := filepath.Join(srcDir, "bdd_backup_attachments.sqlite")
+	if _, err := os.Stat(attachBackup); err != nil {
+		t.Fatalf("expected attachments backup at %s: %v", attachBackup, err)
+	}
+
+	dstDir := t.TempDir()
+	if _, stderr := runCLI(t, dstDir, ExitSuccess, "restore", snap.Path, "--force"); stderr != "" {
+		t.Fatalf("stderr = %q, want empty", stderr)
+	}
+
+	savePath := filepath.Join(t.TempDir(), "restored.png")
+	if _, stderr := runCLI(t, dstDir, ExitSuccess, "attachment", "save", uuid, savePath); stderr != "" {
+		t.Fatalf("stderr = %q, want empty", stderr)
+	}
+	got, err := os.ReadFile(savePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("restored attachment bytes = %q, want %q", got, payload)
+	}
+
+	stdout, stderr = runCLI(t, dstDir, ExitSuccess, "show", cardID)
+	if stderr != "" {
+		t.Fatalf("stderr = %q, want empty", stderr)
+	}
+	if !strings.Contains(stdout, uuid) {
+		t.Fatalf("show output = %q, want it to list attachment %s", stdout, uuid)
+	}
+}
+
 func TestRestoreBacksUpExistingTarget(t *testing.T) {
 	srcDir := t.TempDir()
 	initWorkspace(t, srcDir)
