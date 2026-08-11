@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // --- Shared helpers. ---
@@ -165,7 +164,7 @@ func TestAttachmentShowDataExactBytesNoExtras(t *testing.T) {
 	if show.stderr != "" {
 		t.Fatalf("show --data stderr = %q, want empty", show.stderr)
 	}
-	if show.stdout != string(data) {
+	if !bytes.Equal([]byte(show.stdout), data) {
 		t.Fatalf("show --data stdout = %q, want exactly %q (no banner, no trailing newline, no escaping)", show.stdout, string(data))
 	}
 }
@@ -263,9 +262,14 @@ func TestAttachmentShowJSONParity(t *testing.T) {
 	if human.code != 0 {
 		t.Fatalf("show: %s", human.stderr)
 	}
-	for _, want := range []string{meta.UUID, meta.CardID, meta.Filename, meta.MimeType} {
-		if !strings.Contains(human.stdout, want) {
-			t.Fatalf("human show output %q missing value %q from json metadata", human.stdout, want)
+	for label, want := range map[string]string{
+		"uuid:       ": meta.UUID,
+		"card_id:    ": meta.CardID,
+		"filename:   ": meta.Filename,
+		"mime_type:  ": meta.MimeType,
+	} {
+		if !strings.Contains(human.stdout, label+want) {
+			t.Fatalf("human show output %q missing %q%q from json metadata (label bound to value, not just present anywhere)", human.stdout, label, want)
 		}
 	}
 }
@@ -282,13 +286,35 @@ func TestShowListsAttachmentsOldestFirst(t *testing.T) {
 	}
 	uuid1 := strings.TrimSpace(first.stdout)
 
-	time.Sleep(10 * time.Millisecond)
-
 	second := addAttachmentFromFile(t, db, card, []byte("second"), "--filename", "b-second.bin")
 	if second.code != 0 {
 		t.Fatalf("add second: %s", second.stderr)
 	}
 	uuid2 := strings.TrimSpace(second.stdout)
+
+	// The JSON array order reflects the DB's own ordering (not wall-clock
+	// timing), so this proves ordering without depending on timestamp
+	// resolution or subprocess scheduling.
+	jsonShow := run(t, db, "show", card, "--json")
+	if jsonShow.code != 0 {
+		t.Fatalf("show --json: %s", jsonShow.stderr)
+	}
+	var parsed struct {
+		Attachments []struct {
+			UUID     string `json:"uuid"`
+			Filename string `json:"filename"`
+		} `json:"attachments"`
+	}
+	if err := json.Unmarshal([]byte(jsonShow.stdout), &parsed); err != nil {
+		t.Fatalf("unmarshal show --json: %v (%s)", err, jsonShow.stdout)
+	}
+	if len(parsed.Attachments) != 2 {
+		t.Fatalf("show --json attachments = %v, want 2 entries", parsed.Attachments)
+	}
+	if parsed.Attachments[0].UUID != uuid1 || parsed.Attachments[1].UUID != uuid2 {
+		t.Fatalf("attachments not listed oldest first: got [%s, %s], want [%s, %s]",
+			parsed.Attachments[0].UUID, parsed.Attachments[1].UUID, uuid1, uuid2)
+	}
 
 	show := run(t, db, "show", card)
 	if show.code != 0 {
@@ -306,7 +332,7 @@ func TestShowListsAttachmentsOldestFirst(t *testing.T) {
 		t.Fatalf("show output missing a uuid:\n%s", show.stdout)
 	}
 	if idx1 > idx2 {
-		t.Fatalf("attachments not listed oldest first: uuid1 at %d, uuid2 at %d in:\n%s", idx1, idx2, show.stdout)
+		t.Fatalf("human show output not listed oldest first: uuid1 at %d, uuid2 at %d in:\n%s", idx1, idx2, show.stdout)
 	}
 }
 
@@ -410,8 +436,8 @@ func TestDeleteCardCascadesAttachments(t *testing.T) {
 
 	for _, uuid := range []string{uuid1, uuid2} {
 		show := run(t, db, "attachment", "show", uuid)
-		if show.code == 0 {
-			t.Fatalf("attachment %s still resolvable after its card was deleted", uuid)
+		if show.code != 3 {
+			t.Fatalf("attachment %s show after card delete: code = %d, want 3 (not found)", uuid, show.code)
 		}
 	}
 }

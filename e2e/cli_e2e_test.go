@@ -649,6 +649,11 @@ var allSubcommands = [][]string{
 	{"snapshot"},
 	{"restore"},
 	{"prime"},
+	{"attachment"},
+	{"attachment", "add"},
+	{"attachment", "save"},
+	{"attachment", "show"},
+	{"attachment", "remove"},
 }
 
 func TestHelpFlagEverySubcommand(t *testing.T) {
