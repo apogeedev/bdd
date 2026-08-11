@@ -306,14 +306,36 @@ func Restore(ctx context.Context, opts RestoreOptions) (*RestoreResult, error) {
 	os.Remove(target + "-wal")
 	os.Remove(target + "-shm")
 
+	attachTarget := filepath.Join(targetDir, attachmentsFileName)
 	if hasAttachSource {
-		attachTarget := filepath.Join(targetDir, attachmentsFileName)
 		if err := installAttachmentsBackup(attachSource, attachTarget); err != nil {
 			return nil, fmt.Errorf("bdd: restore: installing %s: %w", attachTarget, err)
+		}
+	} else {
+		// Source carries no attachments sidecar. If the target already has
+		// one (from before this restore), it must not survive: leaving it in
+		// place would let bdd show list attachments that were never part of
+		// the snapshot just installed. Removing it here, rather than
+		// silently doing nothing, is what makes an attachments-free restore
+		// actually produce an attachments-free workspace.
+		if err := removeAttachmentsSidecar(attachTarget); err != nil {
+			return nil, fmt.Errorf("bdd: restore: removing %s: %w", attachTarget, err)
 		}
 	}
 
 	return &RestoreResult{Path: target, BackupPath: backupPath, SchemaVersion: version}, nil
+}
+
+// removeAttachmentsSidecar deletes the attachments sidecar database at
+// target, along with its WAL/SHM files, if present, ignoring a
+// not-found target as a no-op.
+func removeAttachmentsSidecar(target string) error {
+	for _, path := range []string{target, target + "-wal", target + "-shm"} {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 // installAttachmentsBackup atomically installs the already-validated

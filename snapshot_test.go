@@ -782,6 +782,75 @@ func TestRestoreWithoutAttachmentsSiblingSucceeds(t *testing.T) {
 	}
 }
 
+func TestRestoreWithoutAttachmentsSiblingRemovesExistingTargetSidecar(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	snapPath := filepath.Join(dir, "snap.sqlite")
+	if _, err := db.Snapshot(ctx, SnapshotOptions{Output: snapPath}); err != nil {
+		t.Fatalf("Snapshot() error = %v", err)
+	}
+	db.Close()
+
+	if _, err := os.Stat(attachmentsBackupPath(snapPath)); !os.IsNotExist(err) {
+		t.Fatalf("expected no attachments sibling at %s", attachmentsBackupPath(snapPath))
+	}
+
+	targetDir := t.TempDir()
+	target, err := Init(ctx, InitOptions{Workspace: targetDir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	card, err := target.CreateCard(ctx, CreateCard{Title: "t", Type: CardTypeChore, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	if _, err := target.AddAttachment(ctx, AddAttachment{CardID: card.ID, Filename: "f.bin", Data: []byte("payload")}); err != nil {
+		t.Fatalf("AddAttachment() error = %v", err)
+	}
+	target.Close()
+
+	attachTargetPath := filepath.Join(targetDir, ".bdd", attachmentsFileName)
+	if _, err := os.Stat(attachTargetPath); err != nil {
+		t.Fatalf("expected pre-existing attachments sidecar at %s: %v", attachTargetPath, err)
+	}
+
+	dbPath := filepath.Join(targetDir, ".bdd", "bdd.sqlite")
+	if _, err := Restore(ctx, RestoreOptions{Path: dbPath, Source: snapPath}); err != nil {
+		t.Fatalf("Restore() error = %v", err)
+	}
+
+	if _, err := os.Stat(attachTargetPath); !os.IsNotExist(err) {
+		t.Fatalf("expected stale attachments sidecar to be removed after restoring an attachments-free snapshot, got err = %v", err)
+	}
+
+	// Restore replaces the main database too, so the pre-restore card no
+	// longer exists; what matters here is that the workspace is left in a
+	// consistent, attachments-free state (Attachments returns none, without
+	// resurrecting the removed sidecar file) rather than with orphaned
+	// sidecar data referencing cards that are gone.
+	reopened, err := Open(ctx, OpenOptions{Path: dbPath})
+	if err != nil {
+		t.Fatalf("Open() after restore error = %v", err)
+	}
+	defer reopened.Close()
+
+	attachments, err := reopened.Attachments(ctx, card.ID)
+	if err != nil {
+		t.Fatalf("Attachments() after restore error = %v", err)
+	}
+	if len(attachments) != 0 {
+		t.Fatalf("Attachments() after restore = %+v, want none", attachments)
+	}
+	if _, err := os.Stat(attachTargetPath); !os.IsNotExist(err) {
+		t.Fatalf("Attachments() must not have recreated the removed sidecar file")
+	}
+}
+
 func TestRestoreFailsForCorruptAttachmentsSiblingBeforeInstallingAnything(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()

@@ -414,9 +414,10 @@ backs up the current database first (the Go API can opt out via
 `SkipBackup`; the CLI always backs up), and installs the new one
 atomically. When a workspace has attachments, `snapshot` also writes
 `bdd_backup_attachments.sqlite` beside the main backup, and `restore`
-installs it automatically if present; a workspace with no attachments is
-unaffected. Full detail, including the default snapshot location and the
-attachments sidecar's partial-failure rule, is in
+installs it automatically if present, removing any existing attachments
+sidecar at the target when it's absent so an attachments-free backup restores
+to an attachments-free workspace. Full detail, including the default
+snapshot location and the attachments sidecar's partial-failure rule, is in
 [`docs/snapshot-restore.md`](docs/snapshot-restore.md).
 
 Recommended `.gitignore` for a bdd workspace — ignore the whole `.bdd/`

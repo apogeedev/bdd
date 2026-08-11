@@ -62,12 +62,14 @@ the main backup:
   given on the command line, not the target workspace). If present, it is
   validated the same way the main snapshot is — integrity-checked and
   schema-version-checked — before anything is installed, then installed to
-  `.bdd/attachments.sqlite`. If absent, Restore installs the main database
-  and succeeds: an attachments-free backup is a legitimate, common input,
-  not an error. If the attachments sibling is present but fails validation,
-  the whole restore fails before installing anything, main database
-  included, so the pre-existing workspace is left intact rather than
-  half-restored.
+  `.bdd/attachments.sqlite`. If absent, Restore removes any existing
+  `.bdd/attachments.sqlite` at the target (along with its WAL/SHM files) and
+  succeeds: an attachments-free backup is a legitimate, common input, and
+  restoring one must leave an attachments-free workspace behind, not a stale
+  sidecar whose rows point at cards the restored database no longer has. If
+  the attachments sibling is present but fails validation, the whole restore
+  fails before installing anything, main database included, so the
+  pre-existing workspace is left intact rather than half-restored.
 
 The library-level `(*DB).Snapshot` and `Restore` carry the same behavior, so
 a Go consumer using the library directly (not the CLI) still gets a
