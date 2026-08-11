@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -86,6 +88,38 @@ func largePayload(t *testing.T, n int) []byte {
 	return buf
 }
 
+// showDataToFile runs `bdd attachment show <uuid> --data` with stdout
+// redirected to a real file on disk -- the same boundary a shell "> out.bin"
+// redirection exercises -- rather than an in-memory buffer, and returns the
+// file's bytes. This is distinct from run()'s captured-buffer stdout: a
+// buffer never proves the CLI's stdout stream itself is binary-safe when
+// handed to the OS as a file descriptor.
+func showDataToFile(t *testing.T, db, uuid string) []byte {
+	t.Helper()
+	full := []string{"--workspace", dbWorkspace(db), "attachment", "show", uuid, "--data"}
+	out := filepath.Join(t.TempDir(), "show-data-out.bin")
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bddBinary, full...)
+	cmd.Stdout = f
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err = cmd.Run()
+	if closeErr := f.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatalf("attachment show %s --data (file-redirected): %v, stderr=%s", uuid, err, stderr.String())
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
 // pngPayload returns the 8-byte PNG signature followed by filler bytes --
 // enough for http.DetectContentType to sniff image/png without needing a
 // fully valid PNG file.
@@ -115,12 +149,9 @@ func assertRoundTrips(t *testing.T, db, card string, data []byte) {
 		t.Fatalf("stdin add failed: code=%d stderr=%s", addStdin.code, addStdin.stderr)
 	}
 	uuid2 := strings.TrimSpace(addStdin.stdout)
-	show := run(t, db, "attachment", "show", uuid2, "--data")
-	if show.code != 0 {
-		t.Fatalf("show --data failed: code=%d stderr=%s", show.code, show.stderr)
-	}
-	if !bytes.Equal([]byte(show.stdout), data) {
-		t.Fatalf("stdin round-trip mismatch: got %d bytes, want %d bytes", len(show.stdout), len(data))
+	got2 := showDataToFile(t, db, uuid2)
+	if !bytes.Equal(got2, data) {
+		t.Fatalf("stdin round-trip mismatch: got %d bytes, want %d bytes", len(got2), len(data))
 	}
 }
 
@@ -602,12 +633,42 @@ func TestAttachmentHelpSurface(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("attachment -h: code = %d, stderr=%s", r.code, r.stderr)
 	}
-	for _, want := range []string{"add", "save", "show", "remove"} {
-		if !strings.Contains(r.stdout, want) {
-			t.Fatalf("attachment -h missing subcommand %q:\n%s", want, r.stdout)
+
+	got := parseAvailableCommands(t, r.stdout)
+	want := []string{"add", "remove", "save", "show"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("attachment -h Available Commands = %v, want exactly %v:\n%s", got, want, r.stdout)
+	}
+}
+
+// parseAvailableCommands extracts the exact set of subcommand names listed
+// under cobra's "Available Commands:" heading, in the order printed. Unlike
+// a substring check, this fails the moment any unlisted subcommand is added,
+// which is what acceptance criterion 21's "exactly add, save, show and
+// remove" requires.
+func parseAvailableCommands(t *testing.T, help string) []string {
+	t.Helper()
+	lines := strings.Split(help, "\n")
+	start := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "Available Commands:" {
+			start = i + 1
+			break
 		}
 	}
-	if strings.Contains(r.stdout, "list") {
-		t.Fatalf("attachment -h unexpectedly mentions a list subcommand:\n%s", r.stdout)
+	if start == -1 {
+		t.Fatalf("help output missing \"Available Commands:\" heading:\n%s", help)
 	}
+	var names []string
+	for _, line := range lines[start:] {
+		if strings.TrimSpace(line) == "" {
+			break
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			break
+		}
+		names = append(names, fields[0])
+	}
+	return names
 }
