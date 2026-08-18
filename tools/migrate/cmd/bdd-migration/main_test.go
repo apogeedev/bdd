@@ -238,31 +238,41 @@ func TestUnsetIssuePrefixIsInferredFromSourceID(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		id         string
+		ids        []string
 		wantPrefix string
 		wantErr    bool
 	}{
-		{name: "hyphenated prefix", id: "example-platform-abc", wantPrefix: "example-platform"},
-		{name: "hierarchical hyphenated prefix", id: "example-platform-abc.1", wantPrefix: "example-platform"},
-		{name: "single component prefix", id: "demo-1", wantPrefix: "demo"},
-		{name: "no hyphen", id: "demo1", wantErr: true},
-		{name: "nothing after last hyphen", id: "foo-", wantErr: true},
+		{name: "hyphenated prefix", ids: []string{"example-platform-abc"}, wantPrefix: "example-platform"},
+		{name: "hierarchical hyphenated prefix", ids: []string{"example-platform-abc.1"}, wantPrefix: "example-platform"},
+		{name: "single component prefix", ids: []string{"demo-1"}, wantPrefix: "demo"},
+		{name: "no hyphen", ids: []string{"demo1"}, wantErr: true},
+		{name: "nothing after last hyphen", ids: []string{"foo-"}, wantErr: true},
+		{name: "all invalid IDs", ids: []string{"demo1", "foo-"}, wantErr: true},
+		{
+			name:       "invalid IDs fall back to a later valid one",
+			ids:        []string{"demo1", "foo-", "demo-1"},
+			wantPrefix: "demo",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			records, err := sourcebd.ParseJSONL(bytes.NewBufferString(fmt.Sprintf(`{"_type":"issue","id":%q}`, tt.id)))
+			var lines []string
+			for _, id := range tt.ids {
+				lines = append(lines, fmt.Sprintf(`{"_type":"issue","id":%q}`, id))
+			}
+			records, err := sourcebd.ParseJSONL(bytes.NewBufferString(strings.Join(lines, "\n")))
 			if err != nil {
 				t.Fatal(err)
 			}
 			got, err := inferPrefix(records)
 			if tt.wantErr {
 				if err == nil {
-					t.Fatalf("inferPrefix(%q) = %q, want error", tt.id, got)
+					t.Fatalf("inferPrefix(%v) = %q, want error", tt.ids, got)
 				}
 				return
 			}
 			if err != nil || got != tt.wantPrefix {
-				t.Fatalf("inferPrefix(%q) = %q, %v, want %q, nil", tt.id, got, err, tt.wantPrefix)
+				t.Fatalf("inferPrefix(%v) = %q, %v, want %q, nil", tt.ids, got, err, tt.wantPrefix)
 			}
 		})
 	}
