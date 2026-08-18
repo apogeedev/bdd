@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/viq111/bdd"
 	"github.com/viq111/bdd/tools/migrate/internal/sourcebd"
 )
 
@@ -230,14 +232,118 @@ func TestHelpListsAllowUnsupportedBDVersionFlag(t *testing.T) {
 }
 
 func TestUnsetIssuePrefixIsInferredFromSourceID(t *testing.T) {
-	records, err := sourcebd.ParseJSONL(bytes.NewBufferString(`{"_type":"issue","id":"demo-1"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
 	if got := configuredPrefix([]byte("issue-prefix (not set)\n")); got != "" {
 		t.Fatalf("configuredPrefix = %q", got)
 	}
-	if got, err := inferPrefix(records); err != nil || got != "demo" {
-		t.Fatalf("inferPrefix = %q, %v", got, err)
+
+	tests := []struct {
+		name       string
+		id         string
+		wantPrefix string
+		wantErr    bool
+	}{
+		{name: "hyphenated prefix", id: "example-platform-abc", wantPrefix: "example-platform"},
+		{name: "hierarchical hyphenated prefix", id: "example-platform-abc.1", wantPrefix: "example-platform"},
+		{name: "single component prefix", id: "demo-1", wantPrefix: "demo"},
+		{name: "no hyphen", id: "demo1", wantErr: true},
+		{name: "nothing after last hyphen", id: "foo-", wantErr: true},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			records, err := sourcebd.ParseJSONL(bytes.NewBufferString(fmt.Sprintf(`{"_type":"issue","id":%q}`, tt.id)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := inferPrefix(records)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("inferPrefix(%q) = %q, want error", tt.id, got)
+				}
+				return
+			}
+			if err != nil || got != tt.wantPrefix {
+				t.Fatalf("inferPrefix(%q) = %q, %v, want %q, nil", tt.id, got, err, tt.wantPrefix)
+			}
+		})
+	}
+}
+
+// TestConfiguredIssuePrefixTakesPrecedenceOverInference covers acceptance
+// case 6: an explicitly configured issue-prefix wins even when the source
+// issue IDs would infer a different prefix.
+func TestConfiguredIssuePrefixTakesPrecedenceOverInference(t *testing.T) {
+	workspace := t.TempDir()
+	if err := os.Mkdir(filepath.Join(workspace, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bd := filepath.Join(workspace, "fake-bd")
+	script := `#!/bin/sh
+case "$2" in
+version) printf 'bd version 1.1.2\n' ;;
+statuses) printf '%s\n' '{"built_in_statuses":[{"name":"open","category":"active"}],"custom_statuses":[],"schema_version":1}' ;;
+types) printf '%s\n' '{"core_types":[{"name":"task"}],"custom_types":[],"schema_version":1}' ;;
+config) case "$4" in status.custom) printf '\n' ;; types.custom) printf '\n' ;; issue-prefix) printf 'demo\n' ;; esac ;;
+export) printf '%s\n' '{"_type":"issue","id":"other-platform-abc","title":"solo","status":"open","issue_type":"task"}' ;;
+esac
+`
+	if err := os.WriteFile(bd, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(workspace, "destination.sqlite")
+	var stdout, stderr bytes.Buffer
+	if got := runMain(context.Background(), []string{"--workspace", workspace, "--bd", bd, "--destination", destination}, &stdout, &stderr); got != 0 {
+		t.Fatalf("exit = %d, stdout = %q, stderr = %q", got, stdout.String(), stderr.String())
+	}
+
+	prefix := readDestinationPrefix(t, destination)
+	if prefix != "demo" {
+		t.Fatalf("destination prefix = %q, want %q (configured prefix must win over inference)", prefix, "demo")
+	}
+}
+
+// TestUnsetIssuePrefixMigrationStoresHyphenatedPrefix covers acceptance
+// case 1: with issue-prefix unset, a hyphenated legacy ID is fully migrated
+// into a matching hyphenated workspace prefix.
+func TestUnsetIssuePrefixMigrationStoresHyphenatedPrefix(t *testing.T) {
+	workspace := t.TempDir()
+	if err := os.Mkdir(filepath.Join(workspace, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bd := filepath.Join(workspace, "fake-bd")
+	script := `#!/bin/sh
+case "$2" in
+version) printf 'bd version 1.1.2\n' ;;
+statuses) printf '%s\n' '{"built_in_statuses":[{"name":"open","category":"active"}],"custom_statuses":[],"schema_version":1}' ;;
+types) printf '%s\n' '{"core_types":[{"name":"task"}],"custom_types":[],"schema_version":1}' ;;
+config) case "$4" in status.custom) printf '\n' ;; types.custom) printf '\n' ;; issue-prefix) printf '(not set)\n' ;; esac ;;
+export) printf '%s\n' '{"_type":"issue","id":"example-platform-abc","title":"solo","status":"open","issue_type":"task"}' ;;
+esac
+`
+	if err := os.WriteFile(bd, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(workspace, "destination.sqlite")
+	var stdout, stderr bytes.Buffer
+	if got := runMain(context.Background(), []string{"--workspace", workspace, "--bd", bd, "--destination", destination}, &stdout, &stderr); got != 0 {
+		t.Fatalf("exit = %d, stdout = %q, stderr = %q", got, stdout.String(), stderr.String())
+	}
+
+	prefix := readDestinationPrefix(t, destination)
+	if prefix != "example-platform" {
+		t.Fatalf("destination prefix = %q, want %q", prefix, "example-platform")
+	}
+}
+
+func readDestinationPrefix(t *testing.T, path string) string {
+	t.Helper()
+	db, err := bdd.Open(context.Background(), bdd.OpenOptions{Path: path})
+	if err != nil {
+		t.Fatalf("open destination: %v", err)
+	}
+	defer db.Close()
+	prefix, err := db.Prefix(context.Background())
+	if err != nil {
+		t.Fatalf("read destination prefix: %v", err)
+	}
+	return prefix
 }

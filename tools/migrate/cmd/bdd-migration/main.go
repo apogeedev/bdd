@@ -294,8 +294,12 @@ func inferPrefix(records []sourcebd.Record) (string, error) {
 		if !ok {
 			continue
 		}
-		prefix, _, ok := strings.Cut(issue.ID, "-")
-		if ok && validPrefix(prefix) {
+		idx := strings.LastIndex(issue.ID, "-")
+		if idx < 0 || idx == len(issue.ID)-1 {
+			continue
+		}
+		prefix := issue.ID[:idx]
+		if validPrefix(prefix) {
 			return prefix, nil
 		}
 	}
