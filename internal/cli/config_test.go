@@ -146,6 +146,92 @@ func TestConfigGetMissingKeyIsNotFound(t *testing.T) {
 	}
 }
 
+func TestConfigSetGetPrefixRoundTrip(t *testing.T) {
+	dir := initTestWorkspace(t)
+
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"config", "set", "--workspace", dir, "prefix", "example-platform"}, &stdout, &stderr, "dev", "unspecified")
+	if code != ExitSuccess {
+		t.Fatalf("Run(config set prefix) exit = %d, stderr = %q", code, stderr.String())
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "prefix=example-platform" {
+		t.Fatalf("stdout = %q, want %q", got, "prefix=example-platform")
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = Run([]string{"config", "get", "--workspace", dir, "prefix"}, &stdout, &stderr, "dev", "unspecified")
+	if code != ExitSuccess {
+		t.Fatalf("Run(config get prefix) exit = %d, stderr = %q", code, stderr.String())
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "example-platform" {
+		t.Fatalf("stdout = %q, want %q", got, "example-platform")
+	}
+
+	// prefix is not among the entries in the config table.
+	stdout.Reset()
+	stderr.Reset()
+	code = Run([]string{"config", "list", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	if code != ExitSuccess {
+		t.Fatalf("Run(config list) exit = %d, stderr = %q", code, stderr.String())
+	}
+	var entries []ConfigEntryResult
+	if err := json.Unmarshal(stdout.Bytes(), &entries); err != nil {
+		t.Fatalf("json.Unmarshal(%q) error = %v", stdout.String(), err)
+	}
+	for _, e := range entries {
+		if e.Key == "prefix" {
+			t.Fatalf("config list unexpectedly includes prefix: %+v", entries)
+		}
+	}
+}
+
+func TestConfigSetPrefixRejectsInvalidValue(t *testing.T) {
+	dir := initTestWorkspace(t)
+
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"config", "set", "--workspace", dir, "prefix", "Bad Prefix"}, &stdout, &stderr, "dev", "unspecified")
+	if code != ExitUsage {
+		t.Fatalf("Run(config set prefix) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = Run([]string{"config", "get", "--workspace", dir, "prefix"}, &stdout, &stderr, "dev", "unspecified")
+	if code != ExitSuccess {
+		t.Fatalf("Run(config get prefix) exit = %d, stderr = %q", code, stderr.String())
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "acme" {
+		t.Fatalf("stdout = %q, want unchanged %q", got, "acme")
+	}
+}
+
+func TestConfigUnsetPrefixIsRejected(t *testing.T) {
+	dir := initTestWorkspace(t)
+
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"config", "unset", "--workspace", dir, "prefix"}, &stdout, &stderr, "dev", "unspecified")
+	if code != ExitUsage {
+		t.Fatalf("Run(config unset prefix) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = Run([]string{"config", "get", "--workspace", dir, "prefix"}, &stdout, &stderr, "dev", "unspecified")
+	if code != ExitSuccess {
+		t.Fatalf("Run(config get prefix) exit = %d, stderr = %q", code, stderr.String())
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "acme" {
+		t.Fatalf("stdout = %q, want unchanged %q", got, "acme")
+	}
+}
+
 // TestConfigCommandsRejectRemovedDBFlag covers every config command that
 // takes a leading positional key (or key+value): the removed global --db
 // flag must be identified as an unknown flag rather than swallowed as the

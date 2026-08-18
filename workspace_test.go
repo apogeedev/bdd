@@ -313,6 +313,110 @@ func TestOpenSucceedsAndUpgradeClearsTooOldSchema(t *testing.T) {
 	db.Close()
 }
 
+func TestSetPrefixUpdatesFutureCardIDsOnly(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer db.Close()
+
+	before, err := db.CreateCard(ctx, CreateCard{Title: "before", Type: CardTypeTask, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	if !strings.HasPrefix(before.ID, "bdd-") {
+		t.Fatalf("before.ID = %q, want bdd- prefix", before.ID)
+	}
+
+	if err := db.SetPrefix(ctx, "example-platform", "tester"); err != nil {
+		t.Fatalf("SetPrefix() error = %v", err)
+	}
+
+	got, err := db.Prefix(ctx)
+	if err != nil {
+		t.Fatalf("Prefix() error = %v", err)
+	}
+	if got != "example-platform" {
+		t.Fatalf("Prefix() = %q, want %q", got, "example-platform")
+	}
+
+	after, err := db.CreateCard(ctx, CreateCard{Title: "after", Type: CardTypeTask, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	if !strings.HasPrefix(after.ID, "example-platform-") {
+		t.Fatalf("after.ID = %q, want example-platform- prefix", after.ID)
+	}
+
+	// The pre-existing card's ID is untouched by the prefix change.
+	reread, err := db.GetCard(ctx, before.ID)
+	if err != nil {
+		t.Fatalf("GetCard(%q) error = %v", before.ID, err)
+	}
+	if reread.ID != before.ID {
+		t.Fatalf("GetCard().ID = %q, want %q", reread.ID, before.ID)
+	}
+}
+
+func TestSetPrefixToCurrentValueIsNoop(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer db.Close()
+
+	if err := db.SetPrefix(ctx, "bdd", "tester"); err != nil {
+		t.Fatalf("SetPrefix() error = %v, want nil (no-op)", err)
+	}
+	got, err := db.Prefix(ctx)
+	if err != nil {
+		t.Fatalf("Prefix() error = %v", err)
+	}
+	if got != "bdd" {
+		t.Fatalf("Prefix() = %q, want %q", got, "bdd")
+	}
+}
+
+func TestSetPrefixRejectsInvalidValue(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer db.Close()
+
+	for _, prefix := range []string{"", "Bdd", "1bdd", "bdd space", "-bdd"} {
+		err := db.SetPrefix(ctx, prefix, "tester")
+		var verr *ValidationError
+		if !errors.As(err, &verr) {
+			t.Fatalf("SetPrefix(prefix=%q) error = %v, want *ValidationError", prefix, err)
+		}
+		if prefix == "" {
+			if verr.Detail != "" {
+				t.Fatalf("SetPrefix(prefix=%q) Detail = %q, want empty for a genuinely missing value", prefix, verr.Detail)
+			}
+		} else if verr.Detail == "" {
+			t.Fatalf("SetPrefix(prefix=%q) Detail is empty, want an explanation of why the supplied prefix is invalid", prefix)
+		}
+
+		got, err := db.Prefix(ctx)
+		if err != nil {
+			t.Fatalf("Prefix() error = %v", err)
+		}
+		if got != "bdd" {
+			t.Fatalf("Prefix() after rejected SetPrefix(%q) = %q, want unchanged %q", prefix, got, "bdd")
+		}
+	}
+}
+
 func TestCloseIsIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()

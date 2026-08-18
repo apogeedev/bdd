@@ -63,9 +63,10 @@ type DB struct {
 	closed       bool
 	schemaTooOld bool
 
-	prefixOnce sync.Once
-	prefix     string
-	prefixErr  error
+	prefixMu     sync.Mutex
+	prefixLoaded bool
+	prefix       string
+	prefixErr    error
 
 	// attachMu guards lazy open of the attachments sidecar database. It is
 	// a plain mutex rather than a sync.Once because a read path must be
@@ -94,11 +95,16 @@ func (db *DB) ready() error {
 }
 
 // workspacePrefix returns the workspace's card ID prefix, read once from the
-// workspace table and cached for the life of the DB handle.
+// workspace table and cached for the life of the DB handle. SetPrefix
+// invalidates the cache so a subsequent read on the same handle observes the
+// new value.
 func (db *DB) workspacePrefix(ctx context.Context) (string, error) {
-	db.prefixOnce.Do(func() {
+	db.prefixMu.Lock()
+	defer db.prefixMu.Unlock()
+	if !db.prefixLoaded {
 		db.prefixErr = db.sql.QueryRowContext(ctx, "SELECT prefix FROM workspace WHERE singleton = 1").Scan(&db.prefix)
-	})
+		db.prefixLoaded = true
+	}
 	return db.prefix, db.prefixErr
 }
 
@@ -160,6 +166,51 @@ func (db *DB) Path() string {
 // Prefix returns the workspace's card ID prefix.
 func (db *DB) Prefix(ctx context.Context) (string, error) {
 	return db.workspacePrefix(ctx)
+}
+
+// SetPrefix changes the workspace's card ID prefix. It affects only cards
+// created from this point on: existing cards, edges, and history keep their
+// original IDs. Setting prefix to the value it already has succeeds as a
+// no-op, so the call is safe to run idempotently.
+func (db *DB) SetPrefix(ctx context.Context, prefix, actor string) error {
+	if err := db.ready(); err != nil {
+		return err
+	}
+	if !prefixPattern.MatchString(prefix) {
+		if prefix == "" {
+			return &ValidationError{Fields: []string{"prefix"}}
+		}
+		return &ValidationError{
+			Fields: []string{"prefix"},
+			Detail: fmt.Sprintf("prefix %q must be lowercase, start with a letter, and contain only letters, digits, and hyphens (max 32 chars)", prefix),
+		}
+	}
+
+	err := sqlite.Retry(ctx, func() error {
+		tx, err := db.sql.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+
+		if _, err := tx.ExecContext(ctx, `UPDATE workspace SET prefix = ? WHERE singleton = 1`, prefix); err != nil {
+			return err
+		}
+		if err := writeConfigEvent(ctx, tx, "prefix", "config.set", actor, prefix, formatTime(time.Now())); err != nil {
+			return err
+		}
+		return tx.Commit()
+	})
+	if err != nil {
+		return fmt.Errorf("bdd: set prefix: %w", err)
+	}
+
+	db.prefixMu.Lock()
+	db.prefix = prefix
+	db.prefixErr = nil
+	db.prefixLoaded = true
+	db.prefixMu.Unlock()
+	return nil
 }
 
 // SchemaVersions reports the database's on-disk schema version (per PRAGMA
