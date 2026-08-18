@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -371,6 +372,56 @@ func TestConfigSetWorkspacePrefixUpdatesFutureCardIDsOnly(t *testing.T) {
 	if _, err := db.Events(ctx, before.ID); err != nil {
 		t.Fatalf("Events(%q) error = %v", before.ID, err)
 	}
+
+	// Label the old-prefix card and confirm it is set.
+	labeled, err := db.UpdateCard(ctx, before.ID, UpdateCard{AddLabels: []string{"cross-prefix"}, Actor: "tester"})
+	if err != nil {
+		t.Fatalf("UpdateCard(add label) error = %v", err)
+	}
+	if !slices.Contains(labeled.Labels, "cross-prefix") {
+		t.Fatalf("labeled.Labels = %v, want to contain %q", labeled.Labels, "cross-prefix")
+	}
+
+	// Wire the old-prefix card as a parent of a second new-prefix card...
+	afterAsChild, err := db.CreateCard(ctx, CreateCard{Title: "after-as-child", Type: CardTypeTask, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	if _, err := db.UpdateCard(ctx, afterAsChild.ID, UpdateCard{AddParents: []string{before.ID}, Actor: "tester"}); err != nil {
+		t.Fatalf("UpdateCard(old-prefix card as parent) error = %v", err)
+	}
+	afterAsChildReread, err := db.GetCard(ctx, afterAsChild.ID)
+	if err != nil {
+		t.Fatalf("GetCard(%q) error = %v", afterAsChild.ID, err)
+	}
+	if !hasCardRef(afterAsChildReread.Parents, before.ID) {
+		t.Fatalf("afterAsChild.Parents = %v, want to contain %q", afterAsChildReread.Parents, before.ID)
+	}
+
+	// ...and as a child of a third new-prefix card, confirming both directions work.
+	afterAsParent, err := db.CreateCard(ctx, CreateCard{Title: "after-as-parent", Type: CardTypeTask, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	if _, err := db.UpdateCard(ctx, before.ID, UpdateCard{AddParents: []string{afterAsParent.ID}, Actor: "tester"}); err != nil {
+		t.Fatalf("UpdateCard(old-prefix card as child) error = %v", err)
+	}
+	beforeReread, err := db.GetCard(ctx, before.ID)
+	if err != nil {
+		t.Fatalf("GetCard(%q) error = %v", before.ID, err)
+	}
+	if !hasCardRef(beforeReread.Parents, afterAsParent.ID) {
+		t.Fatalf("before.Parents = %v, want to contain %q", beforeReread.Parents, afterAsParent.ID)
+	}
+}
+
+func hasCardRef(refs []CardRef, id string) bool {
+	for _, r := range refs {
+		if r.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func TestConfigSetWorkspacePrefixToCurrentValueSucceeds(t *testing.T) {
