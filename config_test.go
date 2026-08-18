@@ -21,12 +21,16 @@ func TestConfigSetGetUnset(t *testing.T) {
 		t.Fatalf("ConfigGet() = %q, want %q", got, "bar")
 	}
 
+	// ConfigList always includes a workspace.prefix entry sourced from the
+	// workspace table, in addition to whatever rows live in the config
+	// table.
 	list, err := db.ConfigList(ctx)
 	if err != nil {
 		t.Fatalf("ConfigList() error = %v", err)
 	}
-	if len(list) != 1 || list[0].Key != "foo" || list[0].Value != "bar" {
-		t.Fatalf("ConfigList() = %+v, want [{foo bar}]", list)
+	want := []ConfigEntry{{Key: "foo", Value: "bar"}, {Key: "workspace.prefix", Value: "bdd"}}
+	if len(list) != len(want) || list[0] != want[0] || list[1] != want[1] {
+		t.Fatalf("ConfigList() = %+v, want %+v", list, want)
 	}
 
 	if err := db.ConfigSet(ctx, "foo", "baz", "alice"); err != nil {

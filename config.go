@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -23,7 +24,26 @@ const (
 	// ConfigKeyAttachmentMaxBytes overrides the default per-attachment size
 	// cap enforced by AddAttachment (attachment.go).
 	ConfigKeyAttachmentMaxBytes = "attachment.max_bytes"
+
+	// ConfigKeyWorkspacePrefix is a virtual config key: its value lives only
+	// in the workspace table's singleton prefix column (the source of truth
+	// for card ID minting), never as a row in the generic config table. See
+	// ConfigGet/ConfigList/ConfigSet/ConfigUnset for the read-through and
+	// write-through handling.
+	ConfigKeyWorkspacePrefix = "workspace.prefix"
 )
+
+// reservedPrefixAliases are generic-config keys that look like they might
+// control the workspace ID prefix but do not: storing them verbatim would
+// silently do nothing (the value bdd.go/mutation.go actually reads is the
+// workspace table's prefix column), so ConfigSet rejects them instead and
+// points the caller at the real key.
+var reservedPrefixAliases = map[string]bool{
+	"prefix":           true,
+	"issue-prefix":     true,
+	"issue_prefix":     true,
+	"workspace-prefix": true,
+}
 
 // ConfigEntry is one key/value pair as returned by ConfigList.
 type ConfigEntry struct {
@@ -87,6 +107,9 @@ func (db *DB) ConfigGet(ctx context.Context, key string) (string, error) {
 	if key == "" {
 		return "", fmt.Errorf("bdd: config get: key is required: %w", ErrInvalidArgument)
 	}
+	if key == ConfigKeyWorkspacePrefix {
+		return db.workspacePrefix(ctx)
+	}
 
 	var value string
 	err := db.sql.QueryRowContext(ctx, `SELECT value FROM config WHERE key = ?`, key).Scan(&value)
@@ -99,10 +122,17 @@ func (db *DB) ConfigGet(ctx context.Context, key string) (string, error) {
 	return value, nil
 }
 
-// ConfigList returns every configuration entry, ordered by key.
+// ConfigList returns every configuration entry, ordered by key. This
+// includes a workspace.prefix entry sourced from the workspace table, even
+// though no row named workspace.prefix exists in the generic config table.
 func (db *DB) ConfigList(ctx context.Context) ([]ConfigEntry, error) {
 	if err := db.ready(); err != nil {
 		return nil, err
+	}
+
+	prefix, err := db.workspacePrefix(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("bdd: config list: reading workspace prefix: %w", err)
 	}
 
 	rows, err := db.sql.QueryContext(ctx, `SELECT key, value FROM config ORDER BY key ASC`)
@@ -111,7 +141,7 @@ func (db *DB) ConfigList(ctx context.Context) ([]ConfigEntry, error) {
 	}
 	defer rows.Close()
 
-	var out []ConfigEntry
+	out := []ConfigEntry{{Key: ConfigKeyWorkspacePrefix, Value: prefix}}
 	for rows.Next() {
 		var e ConfigEntry
 		if err := rows.Scan(&e.Key, &e.Value); err != nil {
@@ -119,7 +149,12 @@ func (db *DB) ConfigList(ctx context.Context) ([]ConfigEntry, error) {
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("bdd: config list: %w", err)
+	}
+
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out, nil
 }
 
 // ConfigSet atomically sets key to value. status.custom and types.custom
@@ -132,6 +167,12 @@ func (db *DB) ConfigSet(ctx context.Context, key, value, actor string) error {
 	}
 	if key == "" {
 		return fmt.Errorf("bdd: config set: key is required: %w", ErrInvalidArgument)
+	}
+	if key != ConfigKeyWorkspacePrefix && reservedPrefixAliases[key] {
+		return fmt.Errorf("bdd: config set: %q does not control the workspace ID prefix; use %q: %w", key, ConfigKeyWorkspacePrefix, ErrInvalidArgument)
+	}
+	if key == ConfigKeyWorkspacePrefix {
+		return db.setWorkspacePrefix(ctx, value, actor)
 	}
 
 	return sqlite.Retry(ctx, func() error {
@@ -152,7 +193,40 @@ func (db *DB) ConfigSet(ctx context.Context, key, value, actor string) error {
 			key, value, now, actor); err != nil {
 			return err
 		}
-		if err := writeConfigEvent(ctx, tx, key, "config.set", actor, value, now); err != nil {
+		if err := writeConfigEvent(ctx, tx, key, "config.set", actor, value, nil, now); err != nil {
+			return err
+		}
+		return tx.Commit()
+	})
+}
+
+// setWorkspacePrefix validates value against the same grammar Init enforces,
+// then atomically updates the workspace table's singleton prefix column
+// (skipping the generic config table entirely) and records the previous
+// prefix alongside the new one in the audit event.
+func (db *DB) setWorkspacePrefix(ctx context.Context, value, actor string) error {
+	if err := validatePrefix(value); err != nil {
+		return err
+	}
+
+	return sqlite.Retry(ctx, func() error {
+		tx, err := db.sql.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+
+		previous, err := readWorkspacePrefix(ctx, tx)
+		if err != nil {
+			return err
+		}
+
+		if _, err := tx.ExecContext(ctx, `UPDATE workspace SET prefix = ? WHERE singleton = 1`, value); err != nil {
+			return err
+		}
+
+		now := formatTime(time.Now())
+		if err := writeConfigEvent(ctx, tx, ConfigKeyWorkspacePrefix, "config.set", actor, value, &previous, now); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -170,6 +244,9 @@ func (db *DB) ConfigUnset(ctx context.Context, key, actor string) error {
 	if key == "" {
 		return fmt.Errorf("bdd: config unset: key is required: %w", ErrInvalidArgument)
 	}
+	if key == ConfigKeyWorkspacePrefix {
+		return fmt.Errorf("bdd: config unset: %s cannot be unset; a workspace must always have a prefix, use config set to change it instead: %w", ConfigKeyWorkspacePrefix, ErrInvalidArgument)
+	}
 
 	return sqlite.Retry(ctx, func() error {
 		tx, err := db.sql.BeginTx(ctx, nil)
@@ -186,15 +263,23 @@ func (db *DB) ConfigUnset(ctx context.Context, key, actor string) error {
 			return err
 		}
 		now := formatTime(time.Now())
-		if err := writeConfigEvent(ctx, tx, key, "config.unset", actor, "", now); err != nil {
+		if err := writeConfigEvent(ctx, tx, key, "config.unset", actor, "", nil, now); err != nil {
 			return err
 		}
 		return tx.Commit()
 	})
 }
 
-func writeConfigEvent(ctx context.Context, tx *sql.Tx, key, action, actor, value, now string) error {
-	payload, _ := json.Marshal(map[string]any{"key": key, "value": value})
+// writeConfigEvent records a config.set/config.unset event. When previous is
+// non-nil (only for a workspace.prefix set), the payload additionally
+// carries the prior value, giving full auditability of the prefix change;
+// every other key keeps today's two-field {key, value} payload.
+func writeConfigEvent(ctx context.Context, tx *sql.Tx, key, action, actor, value string, previous *string, now string) error {
+	fields := map[string]any{"key": key, "value": value}
+	if previous != nil {
+		fields["previous"] = *previous
+	}
+	payload, _ := json.Marshal(fields)
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO events (subject_kind, subject_key, revision, action, actor, payload_json, created_at)
 		VALUES ('config', ?, 0, ?, ?, ?, ?)`,

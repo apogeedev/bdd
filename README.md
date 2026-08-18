@@ -68,7 +68,10 @@ bdd show "$DEMO_BUG"
 
 All workspace configuration — the ID prefix, custom statuses, custom types,
 and memories — lives in that one SQLite file; there is no separate
-JSON/YAML config file to parse before opening the database.
+JSON/YAML config file to parse before opening the database. The ID prefix
+set at init isn't permanent: `bdd config set workspace.prefix <new-prefix>`
+changes it later (see [Statuses and categories](#statuses-and-categories)
+for the general `config` examples).
 `attachments.sqlite` is a sidecar database holding binary attachment blobs
 (see [Attachments](#attachments)); it is created lazily on the first `bdd
 attachment add` and is absent from a workspace that has never used
@@ -249,6 +252,21 @@ bdd config set types.custom "incident,experiment"
 bdd statuses
 bdd types
 ```
+
+`workspace.prefix` is another reserved `config` key, distinct from ordinary
+entries: it reads and writes the workspace's card ID prefix (the same value
+`bdd init --prefix` sets) rather than a row in the generic config table.
+
+```sh
+bdd config set workspace.prefix example-platform
+bdd config get workspace.prefix
+```
+
+Changing it only affects cards created from that point on — **existing card
+IDs are never renamed**, so a workspace ends up with a mix of old- and
+new-prefix IDs, and both remain fully functional (shown, updated, noted,
+labeled, and wired as parents/children of each other) forever. `bdd config
+unset workspace.prefix` is rejected: a workspace must always have a prefix.
 
 A card is **ready** (returned by `bdd ready`) exactly when: its status
 category is `active`, its assignee is empty, it lacks

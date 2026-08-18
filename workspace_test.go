@@ -313,7 +313,7 @@ func TestOpenSucceedsAndUpgradeClearsTooOldSchema(t *testing.T) {
 	db.Close()
 }
 
-func TestSetPrefixUpdatesFutureCardIDsOnly(t *testing.T) {
+func TestConfigSetWorkspacePrefixUpdatesFutureCardIDsOnly(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 
@@ -331,8 +331,8 @@ func TestSetPrefixUpdatesFutureCardIDsOnly(t *testing.T) {
 		t.Fatalf("before.ID = %q, want bdd- prefix", before.ID)
 	}
 
-	if err := db.SetPrefix(ctx, "example-platform", "tester"); err != nil {
-		t.Fatalf("SetPrefix() error = %v", err)
+	if err := db.ConfigSet(ctx, ConfigKeyWorkspacePrefix, "example-platform", "tester"); err != nil {
+		t.Fatalf("ConfigSet(workspace.prefix) error = %v", err)
 	}
 
 	got, err := db.Prefix(ctx)
@@ -351,7 +351,9 @@ func TestSetPrefixUpdatesFutureCardIDsOnly(t *testing.T) {
 		t.Fatalf("after.ID = %q, want example-platform- prefix", after.ID)
 	}
 
-	// The pre-existing card's ID is untouched by the prefix change.
+	// The pre-existing card's ID is untouched by the prefix change, and both
+	// old- and new-prefix cards remain fully usable: wire before as a parent
+	// of after and confirm both are still readable.
 	reread, err := db.GetCard(ctx, before.ID)
 	if err != nil {
 		t.Fatalf("GetCard(%q) error = %v", before.ID, err)
@@ -359,9 +361,19 @@ func TestSetPrefixUpdatesFutureCardIDsOnly(t *testing.T) {
 	if reread.ID != before.ID {
 		t.Fatalf("GetCard().ID = %q, want %q", reread.ID, before.ID)
 	}
+
+	if _, err := db.UpdateCard(ctx, before.ID, UpdateCard{AddParents: []string{after.ID}, Actor: "tester"}); err != nil {
+		t.Fatalf("UpdateCard(add parent across prefixes) error = %v", err)
+	}
+	if _, err := db.AddNote(ctx, AddNote{CardID: before.ID, Body: "note on old-prefix card", Author: "tester"}); err != nil {
+		t.Fatalf("AddNote(%q) error = %v", before.ID, err)
+	}
+	if _, err := db.Events(ctx, before.ID); err != nil {
+		t.Fatalf("Events(%q) error = %v", before.ID, err)
+	}
 }
 
-func TestSetPrefixToCurrentValueIsNoop(t *testing.T) {
+func TestConfigSetWorkspacePrefixToCurrentValueSucceeds(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 
@@ -371,8 +383,8 @@ func TestSetPrefixToCurrentValueIsNoop(t *testing.T) {
 	}
 	defer db.Close()
 
-	if err := db.SetPrefix(ctx, "bdd", "tester"); err != nil {
-		t.Fatalf("SetPrefix() error = %v, want nil (no-op)", err)
+	if err := db.ConfigSet(ctx, ConfigKeyWorkspacePrefix, "bdd", "tester"); err != nil {
+		t.Fatalf("ConfigSet(workspace.prefix) error = %v, want nil", err)
 	}
 	got, err := db.Prefix(ctx)
 	if err != nil {
@@ -383,7 +395,7 @@ func TestSetPrefixToCurrentValueIsNoop(t *testing.T) {
 	}
 }
 
-func TestSetPrefixRejectsInvalidValue(t *testing.T) {
+func TestConfigSetWorkspacePrefixRejectsInvalidValue(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 
@@ -393,18 +405,18 @@ func TestSetPrefixRejectsInvalidValue(t *testing.T) {
 	}
 	defer db.Close()
 
-	for _, prefix := range []string{"", "Bdd", "1bdd", "bdd space", "-bdd"} {
-		err := db.SetPrefix(ctx, prefix, "tester")
+	for _, prefix := range []string{"", "Bdd", "1bdd", "bdd space", "-bdd", "has_underscore", strings.Repeat("a", 33)} {
+		err := db.ConfigSet(ctx, ConfigKeyWorkspacePrefix, prefix, "tester")
 		var verr *ValidationError
 		if !errors.As(err, &verr) {
-			t.Fatalf("SetPrefix(prefix=%q) error = %v, want *ValidationError", prefix, err)
+			t.Fatalf("ConfigSet(workspace.prefix=%q) error = %v, want *ValidationError", prefix, err)
 		}
 		if prefix == "" {
 			if verr.Detail != "" {
-				t.Fatalf("SetPrefix(prefix=%q) Detail = %q, want empty for a genuinely missing value", prefix, verr.Detail)
+				t.Fatalf("ConfigSet(workspace.prefix=%q) Detail = %q, want empty for a genuinely missing value", prefix, verr.Detail)
 			}
 		} else if verr.Detail == "" {
-			t.Fatalf("SetPrefix(prefix=%q) Detail is empty, want an explanation of why the supplied prefix is invalid", prefix)
+			t.Fatalf("ConfigSet(workspace.prefix=%q) Detail is empty, want an explanation of why the supplied prefix is invalid", prefix)
 		}
 
 		got, err := db.Prefix(ctx)
@@ -412,8 +424,100 @@ func TestSetPrefixRejectsInvalidValue(t *testing.T) {
 			t.Fatalf("Prefix() error = %v", err)
 		}
 		if got != "bdd" {
-			t.Fatalf("Prefix() after rejected SetPrefix(%q) = %q, want unchanged %q", prefix, got, "bdd")
+			t.Fatalf("Prefix() after rejected ConfigSet(%q) = %q, want unchanged %q", prefix, got, "bdd")
 		}
+	}
+}
+
+func TestConfigUnsetWorkspacePrefixIsRejected(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer db.Close()
+
+	err = db.ConfigUnset(ctx, ConfigKeyWorkspacePrefix, "tester")
+	if !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("ConfigUnset(workspace.prefix) error = %v, want ErrInvalidArgument", err)
+	}
+
+	got, err := db.Prefix(ctx)
+	if err != nil {
+		t.Fatalf("Prefix() error = %v", err)
+	}
+	if got != "bdd" {
+		t.Fatalf("Prefix() after rejected unset = %q, want unchanged %q", got, "bdd")
+	}
+}
+
+// TestConfigSetWorkspacePrefixIsLiveAcrossHandles is the regression test for
+// the removed sync.Once prefix cache: a *DB handle that has already created
+// a card must observe a prefix change made through a *different* handle on
+// its very next CreateCard, with no restart, reopen, or explicit refresh.
+func TestConfigSetWorkspacePrefixIsLiveAcrossHandles(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	dbA, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer dbA.Close()
+
+	firstFromA, err := dbA.CreateCard(ctx, CreateCard{Title: "first", Type: CardTypeTask, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() error = %v", err)
+	}
+	if !strings.HasPrefix(firstFromA.ID, "bdd-") {
+		t.Fatalf("firstFromA.ID = %q, want bdd- prefix", firstFromA.ID)
+	}
+
+	dbB, err := Open(ctx, OpenOptions{Workspace: dir})
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer dbB.Close()
+
+	if err := dbB.ConfigSet(ctx, ConfigKeyWorkspacePrefix, "example-platform", "tester"); err != nil {
+		t.Fatalf("ConfigSet(workspace.prefix) on handle B error = %v", err)
+	}
+
+	secondFromA, err := dbA.CreateCard(ctx, CreateCard{Title: "second", Type: CardTypeTask, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("CreateCard() on handle A after B's prefix change error = %v", err)
+	}
+	if !strings.HasPrefix(secondFromA.ID, "example-platform-") {
+		t.Fatalf("secondFromA.ID = %q, want example-platform- prefix (handle A must not cache the old prefix)", secondFromA.ID)
+	}
+}
+
+func TestConfigSetWorkspacePrefixRecordsAuditEvent(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	db, err := Init(ctx, InitOptions{Workspace: dir, Prefix: "bdd"})
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	defer db.Close()
+
+	if err := db.ConfigSet(ctx, ConfigKeyWorkspacePrefix, "example-platform", "tester"); err != nil {
+		t.Fatalf("ConfigSet(workspace.prefix) error = %v", err)
+	}
+
+	var payload string
+	row := db.sql.QueryRowContext(ctx, `SELECT payload_json FROM events WHERE subject_kind = 'config' AND subject_key = ? ORDER BY id DESC LIMIT 1`, ConfigKeyWorkspacePrefix)
+	if err := row.Scan(&payload); err != nil {
+		t.Fatalf("querying config event: %v", err)
+	}
+	if !strings.Contains(payload, `"previous":"bdd"`) {
+		t.Fatalf("payload = %q, want it to contain previous=\"bdd\"", payload)
+	}
+	if !strings.Contains(payload, `"value":"example-platform"`) {
+		t.Fatalf("payload = %q, want it to contain value=\"example-platform\"", payload)
 	}
 }
 

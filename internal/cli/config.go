@@ -38,13 +38,6 @@ func runConfig(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int
 	return ExitUsage
 }
 
-// configKeyPrefix is a reserved key routed to DB.Prefix/DB.SetPrefix instead
-// of the config table: the workspace ID prefix lives in the workspace table
-// (see bdd.DB.SetPrefix), not among ordinary config entries. It is visible
-// in `config get` but deliberately omitted from `config list`, which only
-// enumerates rows in the config table.
-const configKeyPrefix = "prefix"
-
 func runConfigGet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int {
 	if len(args) != 1 {
 		s.Errorf("bdd: config get: expected exactly one key argument\n")
@@ -59,13 +52,7 @@ func runConfigGet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 	}
 	defer db.Close()
 
-	var value string
-	var err error
-	if key == configKeyPrefix {
-		value, err = db.Prefix(ctx)
-	} else {
-		value, err = db.ConfigGet(ctx, key)
-	}
+	value, err := db.ConfigGet(ctx, key)
 	if err != nil {
 		s.Errorf("bdd: config get: %v\n", err)
 		return ExitCode(err)
@@ -141,19 +128,17 @@ func runConfigSet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 	}
 
 	actor := ResolveActor(g.Actor)
-	if key == configKeyPrefix {
-		if err := db.SetPrefix(ctx, value, actor); err != nil {
-			s.Errorf("bdd: config set: %v\n", err)
-			return ExitCode(err)
-		}
-	} else if err := db.ConfigSet(ctx, key, value, actor); err != nil {
+	if err := db.ConfigSet(ctx, key, value, actor); err != nil {
 		s.Errorf("bdd: config set: %v\n", err)
 		return ExitCode(err)
 	}
 
 	var impact []string
-	if key == bdd.ConfigKeyStatusCustom {
+	switch key {
+	case bdd.ConfigKeyStatusCustom:
 		impact = statusCategoryImpact(ctx, db, oldValue, value)
+	case bdd.ConfigKeyWorkspacePrefix:
+		impact = []string{"existing card IDs were not renamed; this prefix applies only to cards created from now on"}
 	}
 
 	if s.JSON {
@@ -181,10 +166,6 @@ func runConfigUnset(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams
 		return ExitUsage
 	}
 	key := args[0]
-	if key == configKeyPrefix {
-		s.Errorf("bdd: config unset: prefix cannot be unset; a workspace always has a prefix, use `bdd config set prefix <value>` instead\n")
-		return ExitUsage
-	}
 
 	ctx := context.Background()
 	db, code := openDB(ctx, g, "config unset", s)

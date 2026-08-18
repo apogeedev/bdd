@@ -86,11 +86,13 @@ func TestConfigListJSON(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &entries); err != nil {
 		t.Fatalf("json.Unmarshal(%q) error = %v", stdout.String(), err)
 	}
-	if len(entries) != 2 {
-		t.Fatalf("len(entries) = %d, want 2", len(entries))
+	// config list always includes a workspace.prefix entry sourced from the
+	// workspace table, sorted alongside the ordinary config-table rows.
+	if len(entries) != 3 {
+		t.Fatalf("len(entries) = %d, want 3", len(entries))
 	}
-	if entries[0].Key != "a" || entries[1].Key != "b" {
-		t.Fatalf("entries = %+v, want ordered a, b", entries)
+	if entries[0].Key != "a" || entries[1].Key != "b" || entries[2].Key != "workspace.prefix" {
+		t.Fatalf("entries = %+v, want ordered a, b, workspace.prefix", entries)
 	}
 }
 
@@ -146,29 +148,34 @@ func TestConfigGetMissingKeyIsNotFound(t *testing.T) {
 	}
 }
 
-func TestConfigSetGetPrefixRoundTrip(t *testing.T) {
+func TestConfigSetGetWorkspacePrefixRoundTrip(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "set", "--workspace", dir, "prefix", "example-platform"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run([]string{"config", "set", "--workspace", dir, "workspace.prefix", "example-platform"}, &stdout, &stderr, "dev", "unspecified")
 	if code != ExitSuccess {
-		t.Fatalf("Run(config set prefix) exit = %d, stderr = %q", code, stderr.String())
+		t.Fatalf("Run(config set workspace.prefix) exit = %d, stderr = %q", code, stderr.String())
 	}
-	if got := strings.TrimSpace(stdout.String()); got != "prefix=example-platform" {
-		t.Fatalf("stdout = %q, want %q", got, "prefix=example-platform")
+	if got := strings.TrimSpace(stdout.String()); !strings.HasPrefix(got, "workspace.prefix=example-platform") {
+		t.Fatalf("stdout = %q, want it to start with %q", got, "workspace.prefix=example-platform")
+	}
+	if !strings.Contains(stdout.String(), "not renamed") {
+		t.Fatalf("stdout = %q, want it to mention existing card IDs were not renamed", stdout.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "get", "--workspace", dir, "prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run([]string{"config", "get", "--workspace", dir, "workspace.prefix"}, &stdout, &stderr, "dev", "unspecified")
 	if code != ExitSuccess {
-		t.Fatalf("Run(config get prefix) exit = %d, stderr = %q", code, stderr.String())
+		t.Fatalf("Run(config get workspace.prefix) exit = %d, stderr = %q", code, stderr.String())
 	}
 	if got := strings.TrimSpace(stdout.String()); got != "example-platform" {
 		t.Fatalf("stdout = %q, want %q", got, "example-platform")
 	}
 
-	// prefix is not among the entries in the config table.
+	// workspace.prefix appears in config list, sourced from the workspace
+	// table, but no row named workspace.prefix exists in the config table
+	// itself (see the ConfigList doc comment).
 	stdout.Reset()
 	stderr.Reset()
 	code = Run([]string{"config", "list", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
@@ -179,20 +186,27 @@ func TestConfigSetGetPrefixRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &entries); err != nil {
 		t.Fatalf("json.Unmarshal(%q) error = %v", stdout.String(), err)
 	}
+	found := false
 	for _, e := range entries {
-		if e.Key == "prefix" {
-			t.Fatalf("config list unexpectedly includes prefix: %+v", entries)
+		if e.Key == "workspace.prefix" {
+			found = true
+			if e.Value != "example-platform" {
+				t.Fatalf("config list workspace.prefix value = %q, want %q", e.Value, "example-platform")
+			}
 		}
 	}
+	if !found {
+		t.Fatalf("config list missing workspace.prefix entry: %+v", entries)
+	}
 }
 
-func TestConfigSetPrefixRejectsInvalidValue(t *testing.T) {
+func TestConfigSetWorkspacePrefixRejectsInvalidValue(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "set", "--workspace", dir, "prefix", "Bad Prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run([]string{"config", "set", "--workspace", dir, "workspace.prefix", "Bad Prefix"}, &stdout, &stderr, "dev", "unspecified")
 	if code != ExitUsage {
-		t.Fatalf("Run(config set prefix) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
+		t.Fatalf("Run(config set workspace.prefix) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
 	if stdout.Len() != 0 {
 		t.Fatalf("stdout = %q, want empty", stdout.String())
@@ -200,22 +214,22 @@ func TestConfigSetPrefixRejectsInvalidValue(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "get", "--workspace", dir, "prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run([]string{"config", "get", "--workspace", dir, "workspace.prefix"}, &stdout, &stderr, "dev", "unspecified")
 	if code != ExitSuccess {
-		t.Fatalf("Run(config get prefix) exit = %d, stderr = %q", code, stderr.String())
+		t.Fatalf("Run(config get workspace.prefix) exit = %d, stderr = %q", code, stderr.String())
 	}
 	if got := strings.TrimSpace(stdout.String()); got != "acme" {
 		t.Fatalf("stdout = %q, want unchanged %q", got, "acme")
 	}
 }
 
-func TestConfigUnsetPrefixIsRejected(t *testing.T) {
+func TestConfigUnsetWorkspacePrefixIsRejected(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "unset", "--workspace", dir, "prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run([]string{"config", "unset", "--workspace", dir, "workspace.prefix"}, &stdout, &stderr, "dev", "unspecified")
 	if code != ExitUsage {
-		t.Fatalf("Run(config unset prefix) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
+		t.Fatalf("Run(config unset workspace.prefix) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
 	if stdout.Len() != 0 {
 		t.Fatalf("stdout = %q, want empty", stdout.String())
@@ -223,12 +237,49 @@ func TestConfigUnsetPrefixIsRejected(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "get", "--workspace", dir, "prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run([]string{"config", "get", "--workspace", dir, "workspace.prefix"}, &stdout, &stderr, "dev", "unspecified")
 	if code != ExitSuccess {
-		t.Fatalf("Run(config get prefix) exit = %d, stderr = %q", code, stderr.String())
+		t.Fatalf("Run(config get workspace.prefix) exit = %d, stderr = %q", code, stderr.String())
 	}
 	if got := strings.TrimSpace(stdout.String()); got != "acme" {
 		t.Fatalf("stdout = %q, want unchanged %q", got, "acme")
+	}
+}
+
+// TestConfigSetRejectsPrefixLookAlikeKeys covers the reserved alias set: a
+// key that looks like it might control the workspace ID prefix but doesn't
+// (config.go's reservedPrefixAliases) must fail loudly, naming
+// workspace.prefix, rather than being stored as an inert row.
+func TestConfigSetRejectsPrefixLookAlikeKeys(t *testing.T) {
+	dir := initTestWorkspace(t)
+
+	for _, key := range []string{"prefix", "issue-prefix", "issue_prefix", "workspace-prefix"} {
+		t.Run(key, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := Run([]string{"config", "set", "--workspace", dir, key, "example-platform"}, &stdout, &stderr, "dev", "unspecified")
+			if code != ExitUsage {
+				t.Fatalf("Run(config set %s) exit = %d, want %d, stderr = %q", key, code, ExitUsage, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), "workspace.prefix") {
+				t.Fatalf("Run(config set %s) stderr = %q, want it to name workspace.prefix", key, stderr.String())
+			}
+
+			// No row named key was created in the config table.
+			var listOut, listErr bytes.Buffer
+			listCode := Run([]string{"config", "list", "--workspace", dir, "--json"}, &listOut, &listErr, "dev", "unspecified")
+			if listCode != ExitSuccess {
+				t.Fatalf("Run(config list) exit = %d, stderr = %q", listCode, listErr.String())
+			}
+			var entries []ConfigEntryResult
+			if err := json.Unmarshal(listOut.Bytes(), &entries); err != nil {
+				t.Fatalf("json.Unmarshal(%q) error = %v", listOut.String(), err)
+			}
+			for _, e := range entries {
+				if e.Key == key {
+					t.Fatalf("config list unexpectedly includes rejected key %q: %+v", key, entries)
+				}
+			}
+		})
 	}
 }
 

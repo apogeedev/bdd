@@ -163,11 +163,6 @@ func (db *DB) CreateCard(ctx context.Context, in CreateCard) (*Card, error) {
 		return nil, err
 	}
 
-	prefix, err := db.workspacePrefix(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("bdd: create card: reading workspace prefix: %w", err)
-	}
-
 	priority := int32(2)
 	if in.Priority != nil {
 		priority = *in.Priority
@@ -176,12 +171,17 @@ func (db *DB) CreateCard(ctx context.Context, in CreateCard) (*Card, error) {
 	parents := dedupe(in.Parents)
 
 	var card *Card
-	err = sqlite.Retry(ctx, func() error {
+	err := sqlite.Retry(ctx, func() error {
 		tx, err := db.sql.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
 		defer tx.Rollback()
+
+		prefix, err := readWorkspacePrefix(ctx, tx)
+		if err != nil {
+			return fmt.Errorf("bdd: create card: reading workspace prefix: %w", err)
+		}
 
 		now := time.Now().UTC()
 		nowStr := formatTime(now)
@@ -621,6 +621,16 @@ func randomIDSuffix() (string, error) {
 		out[i] = idAlphabet[b&31]
 	}
 	return string(out), nil
+}
+
+// readWorkspacePrefix reads the workspace's current card ID prefix inside
+// tx, so the read and the card insert that follows it happen in the same
+// transaction: a concurrent prefix change then lands entirely before this
+// CreateCard or entirely after it, never in between.
+func readWorkspacePrefix(ctx context.Context, tx *sql.Tx) (string, error) {
+	var prefix string
+	err := tx.QueryRowContext(ctx, "SELECT prefix FROM workspace WHERE singleton = 1").Scan(&prefix)
+	return prefix, err
 }
 
 // insertCardRow generates a fresh <prefix>-<suffix> ID and inserts the new

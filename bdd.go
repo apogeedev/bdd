@@ -63,11 +63,6 @@ type DB struct {
 	closed       bool
 	schemaTooOld bool
 
-	prefixMu     sync.Mutex
-	prefixLoaded bool
-	prefix       string
-	prefixErr    error
-
 	// attachMu guards lazy open of the attachments sidecar database. It is
 	// a plain mutex rather than a sync.Once because a read path must be
 	// able to observe the sidecar file being created by a later write
@@ -94,18 +89,16 @@ func (db *DB) ready() error {
 	return nil
 }
 
-// workspacePrefix returns the workspace's card ID prefix, read once from the
-// workspace table and cached for the life of the DB handle. SetPrefix
-// invalidates the cache so a subsequent read on the same handle observes the
-// new value.
+// workspacePrefix returns the workspace's current card ID prefix, read live
+// from the workspace table on every call. A live read (rather than a cached
+// value) is required so that a long-running process with an open *DB
+// observes a prefix change made through a different handle or process
+// without needing a restart or explicit refresh; see readWorkspacePrefix for
+// the transaction-scoped variant used by CreateCard.
 func (db *DB) workspacePrefix(ctx context.Context) (string, error) {
-	db.prefixMu.Lock()
-	defer db.prefixMu.Unlock()
-	if !db.prefixLoaded {
-		db.prefixErr = db.sql.QueryRowContext(ctx, "SELECT prefix FROM workspace WHERE singleton = 1").Scan(&db.prefix)
-		db.prefixLoaded = true
-	}
-	return db.prefix, db.prefixErr
+	var prefix string
+	err := db.sql.QueryRowContext(ctx, "SELECT prefix FROM workspace WHERE singleton = 1").Scan(&prefix)
+	return prefix, err
 }
 
 // Open resolves a bdd workspace database per opts and opens it. A normal
@@ -166,51 +159,6 @@ func (db *DB) Path() string {
 // Prefix returns the workspace's card ID prefix.
 func (db *DB) Prefix(ctx context.Context) (string, error) {
 	return db.workspacePrefix(ctx)
-}
-
-// SetPrefix changes the workspace's card ID prefix. It affects only cards
-// created from this point on: existing cards, edges, and history keep their
-// original IDs. Setting prefix to the value it already has succeeds as a
-// no-op, so the call is safe to run idempotently.
-func (db *DB) SetPrefix(ctx context.Context, prefix, actor string) error {
-	if err := db.ready(); err != nil {
-		return err
-	}
-	if !prefixPattern.MatchString(prefix) {
-		if prefix == "" {
-			return &ValidationError{Fields: []string{"prefix"}}
-		}
-		return &ValidationError{
-			Fields: []string{"prefix"},
-			Detail: fmt.Sprintf("prefix %q must be lowercase, start with a letter, and contain only letters, digits, and hyphens (max 32 chars)", prefix),
-		}
-	}
-
-	err := sqlite.Retry(ctx, func() error {
-		tx, err := db.sql.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback()
-
-		if _, err := tx.ExecContext(ctx, `UPDATE workspace SET prefix = ? WHERE singleton = 1`, prefix); err != nil {
-			return err
-		}
-		if err := writeConfigEvent(ctx, tx, "prefix", "config.set", actor, prefix, formatTime(time.Now())); err != nil {
-			return err
-		}
-		return tx.Commit()
-	})
-	if err != nil {
-		return fmt.Errorf("bdd: set prefix: %w", err)
-	}
-
-	db.prefixMu.Lock()
-	db.prefix = prefix
-	db.prefixErr = nil
-	db.prefixLoaded = true
-	db.prefixMu.Unlock()
-	return nil
 }
 
 // SchemaVersions reports the database's on-disk schema version (per PRAGMA
@@ -288,6 +236,23 @@ type InitOptions struct {
 
 var prefixPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
+// validatePrefix checks prefix against the workspace ID prefix grammar
+// (lowercase, letter-led, letters/digits/hyphens only, max 32 chars),
+// shared by Init and ConfigSet's workspace.prefix handling so the two paths
+// can never diverge on what a valid prefix is.
+func validatePrefix(prefix string) error {
+	if prefixPattern.MatchString(prefix) {
+		return nil
+	}
+	if prefix == "" {
+		return &ValidationError{Fields: []string{"prefix"}}
+	}
+	return &ValidationError{
+		Fields: []string{"prefix"},
+		Detail: fmt.Sprintf("prefix %q must be lowercase, start with a letter, and contain only letters, digits, and hyphens (max 32 chars)", prefix),
+	}
+}
+
 // Init creates a new bdd workspace database, applying every schema
 // migration and seeding the built-in statuses and types, then records
 // Prefix in the workspace table. By default the database is created at
@@ -296,14 +261,8 @@ var prefixPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 // resolved path, compatible or not: if a file already exists there, Init
 // returns ErrAlreadyExists without modifying it.
 func Init(ctx context.Context, opts InitOptions) (*DB, error) {
-	if !prefixPattern.MatchString(opts.Prefix) {
-		if opts.Prefix == "" {
-			return nil, &ValidationError{Fields: []string{"prefix"}}
-		}
-		return nil, &ValidationError{
-			Fields: []string{"prefix"},
-			Detail: fmt.Sprintf("prefix %q must be lowercase, start with a letter, and contain only letters, digits, and hyphens (max 32 chars)", opts.Prefix),
-		}
+	if err := validatePrefix(opts.Prefix); err != nil {
+		return nil, err
 	}
 
 	var dbPath string
