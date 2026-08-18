@@ -10,7 +10,6 @@ package e2e_test
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -497,7 +496,6 @@ func TestConfigSetWorkspacePrefixLookAlikeKeysRejected(t *testing.T) {
 
 func TestMixedPrefixSnapshotRestoreRoundTrip(t *testing.T) {
 	db, oldID, newID := mixedPrefixWorkspace(t)
-	workspace := dbWorkspace(db)
 
 	snap := run(t, db, "snapshot", "--json")
 	if snap.code != 0 {
@@ -510,23 +508,25 @@ func TestMixedPrefixSnapshotRestoreRoundTrip(t *testing.T) {
 		t.Fatalf("unmarshal snapshot: %v (%s)", err, snap.stdout)
 	}
 
-	if err := os.RemoveAll(filepath.Join(workspace, ".bdd")); err != nil {
-		t.Fatal(err)
-	}
+	// Restore into a distinct, never-initialized destination workspace so
+	// this exercises the cross-workspace restore path (e.g. cloning a
+	// snapshot onto a new machine), not merely in-place disaster recovery.
+	destDir := t.TempDir()
+	destDB := filepath.Join(destDir, ".bdd", "bdd.sqlite")
 
-	restore := run(t, db, "restore", snapOut.Path, "--force")
+	restore := run(t, destDB, "restore", snapOut.Path, "--force")
 	if restore.code != 0 {
 		t.Fatalf("restore: code=%d stderr=%s", restore.code, restore.stderr)
 	}
 
 	for _, id := range []string{oldID, newID} {
-		show := run(t, db, "show", id, "--json")
+		show := run(t, destDB, "show", id, "--json")
 		if show.code != 0 {
-			t.Fatalf("show %s after restore: code=%d stderr=%s", id, show.code, show.stderr)
+			t.Fatalf("show %s in destination workspace after restore: code=%d stderr=%s", id, show.code, show.stderr)
 		}
 	}
 
-	status := run(t, db, "status", "--json")
+	status := run(t, destDB, "status", "--json")
 	var st struct {
 		Prefix *string `json:"prefix"`
 	}
@@ -534,7 +534,7 @@ func TestMixedPrefixSnapshotRestoreRoundTrip(t *testing.T) {
 		t.Fatalf("unmarshal status after restore: %v (%s)", err, status.stdout)
 	}
 	if st.Prefix == nil || *st.Prefix != "new-project" {
-		t.Fatalf("prefix after restore = %v, want new-project", st.Prefix)
+		t.Fatalf("prefix in destination workspace after restore = %v, want new-project", st.Prefix)
 	}
 }
 
