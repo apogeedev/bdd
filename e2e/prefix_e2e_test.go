@@ -120,11 +120,45 @@ func TestMixedPrefixIDsAndCoreCommands(t *testing.T) {
 // --- Dependency edges across prefixes, in both directions. ---
 
 func TestMixedPrefixDependencyEdgesBothDirections(t *testing.T) {
-	db, oldID, newID := mixedPrefixWorkspace(t)
+	dir := t.TempDir()
+	r := run(t, "", "init", "--prefix", "old-project", dir)
+	if r.code != 0 {
+		t.Fatalf("init: code=%d stderr=%s", r.code, r.stderr)
+	}
+	db := filepath.Join(dir, ".bdd", "bdd.sqlite")
 
-	// Second post-change card, so we can test the new->old direction too.
+	oldID := strings.TrimSpace(run(t, db, "create", "Old card", "--type", "chore", "--silent").stdout)
+	if oldID == "" {
+		t.Fatal("failed to create OLD card")
+	}
+	// Second old-project card, created before the prefix change so the
+	// new->old direction below genuinely connects a new-project card to an
+	// old-project one, not two new-project cards.
 	oldID2 := strings.TrimSpace(run(t, db, "create", "Old card 2", "--type", "chore", "--silent").stdout)
+	if oldID2 == "" {
+		t.Fatal("failed to create OLD2 card")
+	}
+
+	cfg := run(t, db, "config", "set", "workspace.prefix", "new-project")
+	if cfg.code != 0 {
+		t.Fatalf("config set workspace.prefix: code=%d stderr=%s", cfg.code, cfg.stderr)
+	}
+
+	newID := strings.TrimSpace(run(t, db, "create", "New card", "--type", "chore", "--silent").stdout)
+	if newID == "" {
+		t.Fatal("failed to create NEW card")
+	}
 	newID2 := strings.TrimSpace(run(t, db, "create", "New card 2", "--type", "chore", "--silent").stdout)
+	if newID2 == "" {
+		t.Fatal("failed to create NEW2 card")
+	}
+
+	if !strings.HasPrefix(oldID2, "old-project-") {
+		t.Fatalf("OLD2 id = %q, want old-project-<suffix>", oldID2)
+	}
+	if !strings.HasPrefix(newID2, "new-project-") {
+		t.Fatalf("NEW2 id = %q, want new-project-<suffix>", newID2)
+	}
 
 	// old-project card is parent of new-project card.
 	e1 := run(t, db, "update", newID, "--add-parent", oldID)
