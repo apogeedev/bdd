@@ -570,6 +570,20 @@ func TestConfigSetWorkspacePrefixRecordsAuditEvent(t *testing.T) {
 	if !strings.Contains(payload, `"value":"example-platform"`) {
 		t.Fatalf("payload = %q, want it to contain value=\"example-platform\"", payload)
 	}
+
+	// workspace.prefix is virtual: the authoritative value lives only in
+	// the workspace singleton column, never as a row in the generic config
+	// table. Assert this directly against the table, not just through the
+	// ConfigList projection, so a regression that also persists a generic
+	// row is caught even though ConfigList would still report one entry.
+	var genericRows int
+	row = db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM config WHERE key = ?`, ConfigKeyWorkspacePrefix)
+	if err := row.Scan(&genericRows); err != nil {
+		t.Fatalf("querying config table: %v", err)
+	}
+	if genericRows != 0 {
+		t.Fatalf("config table rows named %q = %d, want 0", ConfigKeyWorkspacePrefix, genericRows)
+	}
 }
 
 func TestCloseIsIdempotent(t *testing.T) {
