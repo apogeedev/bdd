@@ -499,6 +499,10 @@ table for audit purposes. Read it back with `(*DB).Events` or `bdd history
 
 - [`docs/snapshot-restore.md`](docs/snapshot-restore.md) — snapshot/restore
   library API and CLI usage in full.
+- [`docs/delegated-runner.md`](docs/delegated-runner.md) — the embedded
+  `github.com/viq111/bdd/cli` runner: its delegated execution profile (no
+  child processes, no caller-selected host paths), the full deny table, and
+  what an embedding application remains responsible for.
 - [`docs/benchmark.md`](docs/benchmark.md) — the subprocess latency
   benchmark harness and 10k-card fixture.
 - [`docs/policy.md`](docs/policy.md) — the benchmark policy (promised

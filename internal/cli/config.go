@@ -108,12 +108,69 @@ func runConfigList(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 	return ExitSuccess
 }
 
+// delegatedConfigKeyRule is the delegated-mode disposition of one config
+// key bdd itself gives meaning to (see delegatedConfigKeyRules).
+type delegatedConfigKeyRule struct {
+	// deny rejects every `config set`/`config unset` of the key under the
+	// delegated policy.
+	deny bool
+
+	// reason is the disposition clause: printed as the denial reason when
+	// deny is set, and documenting why the key is safe when it is not.
+	reason string
+}
+
+// delegatedConfigKeyRules classifies every config key the root bdd package
+// declares a ConfigKey* constant for. hooks.enabled is denied so a
+// delegated invocation cannot arm hook process execution for a later local
+// invocation — the threat is not this invocation (hooks are structurally
+// disabled under the delegated policy, see HooksDisabled) but the next
+// local one. The remaining keys only mutate bdd-managed data without
+// crossing the host boundary and stay allowed.
+//
+// Keys absent from this map stay allowed deliberately: ConfigSet accepts
+// any non-empty key by design and an unrecognized key is an inert row. The
+// fail-closed guarantee is scoped to the keys bdd itself gives meaning to,
+// which is where a future security-sensitive key would appear —
+// TestDelegatedConfigKeysClassified fails CI if a new ConfigKey* constant
+// is added without an entry here.
+var delegatedConfigKeyRules = map[string]delegatedConfigKeyRule{
+	bdd.ConfigKeyHooksEnabled: {
+		deny:   true,
+		reason: "arming hook process execution would let a later local invocation run the hook commands in hooks.yaml",
+	},
+	bdd.ConfigKeyStatusCustom:       {reason: "changes only bdd-managed status vocabulary"},
+	bdd.ConfigKeyTypesCustom:        {reason: "changes only bdd-managed card type vocabulary"},
+	bdd.ConfigKeyAttachmentMaxBytes: {reason: "changes only the per-attachment size cap on bdd-managed data"},
+	bdd.ConfigKeyWorkspacePrefix:    {reason: "changes only the workspace's bdd-managed card ID prefix"},
+}
+
+// delegatedConfigKeyDenial returns the delegated-mode denial reason for
+// setting or unsetting key, or "" when the invocation may proceed. It
+// consults delegatedConfigKeyRules from runConfigSet and runConfigUnset
+// before either opens the database, so a denial performs no side effect.
+func delegatedConfigKeyDenial(g GlobalFlags, key string) string {
+	if !g.Policy.Delegated {
+		return ""
+	}
+	rule, ok := delegatedConfigKeyRules[key]
+	if !ok || !rule.deny {
+		return ""
+	}
+	return fmt.Sprintf("%s is denied in delegated mode: %s", key, rule.reason)
+}
+
 func runConfigSet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int {
 	if len(args) != 2 {
 		s.Errorf("bdd: config set: expected a key and a value argument\n")
 		return ExitUsage
 	}
 	key, value := args[0], args[1]
+
+	if reason := delegatedConfigKeyDenial(g, key); reason != "" {
+		s.Errorf("bdd: config set: %s\n", reason)
+		return ExitUsage
+	}
 
 	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "config set", s)
@@ -166,6 +223,11 @@ func runConfigUnset(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams
 		return ExitUsage
 	}
 	key := args[0]
+
+	if reason := delegatedConfigKeyDenial(g, key); reason != "" {
+		s.Errorf("bdd: config unset: %s\n", reason)
+		return ExitUsage
+	}
 
 	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "config unset", s)

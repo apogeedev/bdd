@@ -156,18 +156,202 @@ func registerGlobalFlags(fs *pflag.FlagSet) {
 	fs.Bool("no-hooks", false, "disable hooks.yaml for this invocation (see BDD_NO_HOOKS)")
 }
 
+// delegatedRule is the delegated-mode capability classification of one
+// command in the tree (see delegatedRules). Every command buildCommands
+// creates must have an entry here: the runtime check (checkDelegated, wired
+// as the root's PersistentPreRunE) and the fail-closed audit tests
+// (TestDelegatedRulesCoverTree in delegated_audit_test.go) both read this
+// map, so a classification that exists only in a test, or an enforcement
+// rule that exists only in code, is impossible by construction.
+//
+// The map is a fail-closed classification, not a denylist: a command or
+// flag absent from it is denied at runtime and fails CI until it is added.
+// A reviewer adding a command or flag sees the classification requirement
+// in this same file and the same diff.
+type delegatedRule struct {
+	// deny, when non-empty, denies the whole command in delegated mode.
+	// The string is the reason clause printed after "<cmd> is denied in
+	// delegated mode: ".
+	deny string
+
+	// allowFlags lists the command's business flags usable in delegated
+	// mode. Together with denyFlags it must name exactly the set of flags
+	// registered on the command (checked by the audit test), so a newly
+	// added flag is denied at runtime and fails CI until classified here.
+	allowFlags []string
+
+	// denyFlags maps a flag name to its delegated-mode denial reason. A
+	// changed flag neither in allowFlags nor denyFlags is denied as
+	// unclassified.
+	denyFlags map[string]string
+
+	// checkArgs, when non-nil, receives the command's positional arguments
+	// (after flag parsing) and returns a non-empty denial reason to reject
+	// the invocation. It runs after the deny and flag checks, still before
+	// the handler's RunE, so a denial performs no side effect.
+	checkArgs func(args []string) string
+}
+
+// delegatedRules classifies every command in buildCommands' tree for the
+// delegated execution profile (see Policy in policy.go). Denials below are
+// the feature request's deny table (bdd_remote.md): delegated mode may read
+// and mutate bdd-managed data in the caller-selected workspace, but starts
+// no child process and touches no caller-selected host path.
+//
+// Group commands (config, memory, rune, label, attachment) are classified
+// too: their fallback handlers only print usage errors, so they are allowed
+// with no flags. The five global flags are not listed here; they are
+// stripped before cobra parses (see ParseGlobalFlags) and their delegated
+// handling is applyPolicy's, not this map's.
+var delegatedRules = map[string]delegatedRule{
+	"init": {deny: "creates bdd data under a caller-selected host path; prepare the workspace locally before delegating"},
+
+	"status": {allowFlags: []string{"upgrade"}},
+
+	"config":       {},
+	"config get":   {},
+	"config set":   {}, // config-key dispositions: delegatedConfigKeyRules (config.go)
+	"config unset": {}, // config-key dispositions: delegatedConfigKeyRules (config.go)
+	"config list":  {},
+
+	"statuses": {},
+	"types":    {},
+
+	"memory":        {},
+	"memory create": {allowFlags: []string{"key", "prime", "stdin"}},
+	"memory update": {allowFlags: []string{"prime", "stdin"}},
+	"memory get":    {},
+	"memory list":   {},
+	"memory search": {},
+	"memory remove": {},
+
+	"rune": {},
+	"rune set": {
+		allowFlags: []string{"kind", "title", "body", "metadata", "prime", "protected", "create-only", "if-revision", "force"},
+		denyFlags: map[string]string{
+			"body-file": "reads a caller-selected host file; pass the text inline with --body",
+		},
+	},
+	"rune get":     {},
+	"rune list":    {allowFlags: []string{"kind", "all"}},
+	"rune search":  {allowFlags: []string{"kind", "all"}},
+	"rune enable":  {allowFlags: []string{"force"}},
+	"rune disable": {allowFlags: []string{"force"}},
+	"rune remove":  {allowFlags: []string{"force"}},
+
+	"create": {
+		allowFlags: []string{"title", "type", "priority", "description", "reproduce", "design", "acceptance", "worktree", "label", "parent", "notes", "stdin"},
+		denyFlags: map[string]string{
+			"description-file": "reads a caller-selected host file; pass the text inline with --description or via --stdin",
+			"reproduce-file":   "reads a caller-selected host file; pass the text inline with --reproduce or via --stdin",
+			"design-file":      "reads a caller-selected host file; pass the text inline with --design or via --stdin",
+			"acceptance-file":  "reads a caller-selected host file; pass the text inline with --acceptance or via --stdin",
+		},
+	},
+
+	"show":   {},
+	"list":   {allowFlags: []string{"status", "status-category", "type", "label", "all", "parent", "child", "description-like", "sort", "reverse", "limit"}},
+	"search": {allowFlags: []string{"status", "all", "label", "limit"}},
+	"ready":  {allowFlags: []string{"label", "limit", "explain"}},
+	"update": {allowFlags: []string{"claim", "title", "type", "status", "priority", "description", "reproduce", "design", "acceptance", "external-ref", "worktree", "clear-worktree", "add-label", "remove-label", "add-parent", "remove-parent", "add-child", "remove-child"}},
+	"note":   {allowFlags: []string{"stdin"}},
+	"close":  {},
+	"reopen": {},
+	"defer":  {allowFlags: []string{"until"}},
+	"human":  {},
+
+	"parents":  {},
+	"children": {},
+	"history":  {},
+
+	"label":        {},
+	"label add":    {},
+	"label remove": {},
+	"label list":   {},
+
+	"attachment": {},
+	"attachment add": {
+		allowFlags: []string{"filename", "mime"},
+		// "-" is the one path-shaped argument allowed in delegated mode:
+		// the bytes come from the runner's stdin, never from a
+		// caller-selected host file.
+		checkArgs: func(args []string) string {
+			if len(args) >= 2 && args[1] != "-" {
+				return fmt.Sprintf("reading attachment bytes from %q is denied in delegated mode: pass \"-\" to read them from the runner's stdin instead", args[1])
+			}
+			return ""
+		},
+	},
+	"attachment save":   {deny: "writes attachment bytes to a caller-selected host path; use `attachment show <uuid> --data` to stream the bytes to stdout"},
+	"attachment show":   {allowFlags: []string{"data"}},
+	"attachment remove": {},
+
+	"delete": {allowFlags: []string{"force"}},
+
+	"snapshot": {deny: "writes the database backup to a caller-selected host path (the workspace root by default); back up the workspace with your own tooling"},
+	"restore":  {deny: "replaces the workspace database from a caller-selected host snapshot path"},
+
+	"prime": {allowFlags: []string{"memory-limit", "no-memories", "full"}},
+}
+
+// checkDelegated enforces delegatedRules for one matched command and
+// returns "" when the invocation may proceed, or the denial reason to
+// report. It runs as the root's PersistentPreRunE, so cobra has already
+// parsed the command's flags (making Changed() authoritative) and the
+// denial happens before the handler's RunE — before any database,
+// filesystem, environment, or process side effect. Check order: a command
+// absent from the map is denied as unclassified (fail closed), then a
+// whole-command denial, then any changed flag not explicitly allowed, then
+// the rule's argument check.
+func checkDelegated(cmd *cobra.Command, args []string) string {
+	name := commandName(cmd)
+	rule, ok := delegatedRules[name]
+	if !ok {
+		return fmt.Sprintf("command %q is not classified for delegated mode and is denied fail-closed", name)
+	}
+	if rule.deny != "" {
+		return fmt.Sprintf("%s is denied in delegated mode: %s", name, rule.deny)
+	}
+	allowed := make(map[string]bool, len(rule.allowFlags))
+	for _, f := range rule.allowFlags {
+		allowed[f] = true
+	}
+	var denial string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if denial != "" || !f.Changed {
+			return
+		}
+		switch {
+		case allowed[f.Name]:
+		case rule.denyFlags[f.Name] != "":
+			denial = fmt.Sprintf("--%s is denied in delegated mode: %s", f.Name, rule.denyFlags[f.Name])
+		default:
+			denial = fmt.Sprintf("--%s is not classified for delegated mode and is denied fail-closed", f.Name)
+		}
+	})
+	if denial != "" {
+		return denial
+	}
+	if rule.checkArgs != nil {
+		return rule.checkArgs(args)
+	}
+	return ""
+}
+
 // buildRoot constructs the full cobra command tree rooted at a synthetic
 // "bdd" command that is never itself executed (Run already handles the
 // no-args and version/help fast paths before reaching cobra). Its only
 // purposes are to carry the five global flags as persistent flags, so
-// every subcommand's generated help lists them under "Global Flags:", and
-// to give cobra's own Find() a real tree to walk for unknown-command and
-// unknown-flag errors. It is built fresh on every Run call (never a
-// package-level var) so it never carries stale global/streams closures or
-// output writers across calls. rawArgs is the exact slice about to be
-// handed to root.Execute() (see Run), threaded down to every leaf/group so
-// their FlagErrorFunc can recover the original, inline-value-preserving
-// flag token cobra's own parse error strips out.
+// every subcommand's generated help lists them under "Global Flags:", to
+// give cobra's own Find() a real tree to walk for unknown-command and
+// unknown-flag errors, and to enforce the delegated profile's
+// classification map via PersistentPreRunE (cobra runs it after the matched
+// command's flags are parsed and before its RunE). It is built fresh on
+// every Run call (never a package-level var) so it never carries stale
+// global/streams closures or output writers across calls. rawArgs is the
+// exact slice about to be handed to root.Execute() (see Run), threaded
+// down to every leaf/group so their FlagErrorFunc can recover the original,
+// inline-value-preserving flag token cobra's own parse error strips out.
 func buildRoot(global GlobalFlags, streams *Streams, rawArgs []string) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "bdd",
@@ -176,6 +360,16 @@ func buildRoot(global GlobalFlags, streams *Streams, rawArgs []string) *cobra.Co
 		SilenceUsage:  true,
 	}
 	registerGlobalFlags(root.PersistentFlags())
+	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		if !global.Policy.Delegated {
+			return nil
+		}
+		if reason := checkDelegated(cmd, args); reason != "" {
+			streams.Errorf("bdd: %s: %s\n", commandName(cmd), reason)
+			return exitError{ExitUsage}
+		}
+		return nil
+	}
 	root.AddCommand(buildCommands(global, streams, rawArgs)...)
 	return root
 }
