@@ -108,7 +108,7 @@ func runCardCreate(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	in := bdd.CreateCard{
 		Title:     title,
 		Type:      bdd.CardType(typ),

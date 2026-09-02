@@ -149,7 +149,7 @@ func runRuneSet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) in
 		mutation.Protected = &t
 	}
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	r, err := db.PutRune(ctx, bdd.PutRune{
 		Key: key, Kind: kind, Mutation: mutation,
 		CreateOnly: createOnly, ExpectedRevision: expectedRevision,
@@ -265,7 +265,7 @@ func runRuneSetEnabled(g GlobalFlags, cmd *cobra.Command, args []string, s *Stre
 		return code
 	}
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	r, err := db.SetRuneEnabled(ctx, key, enabled, actor, force)
 	if err != nil {
 		s.Errorf("bdd: %s: %v\n", cmdName, err)
@@ -298,7 +298,7 @@ func runRuneRemove(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 		return code
 	}
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	if err := db.RemoveRune(ctx, key, actor, force); err != nil {
 		s.Errorf("bdd: rune remove: %v\n", err)
 		return ExitCode(err)

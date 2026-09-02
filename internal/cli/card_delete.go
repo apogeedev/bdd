@@ -38,7 +38,7 @@ func runCardDelete(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	result, err := db.DeleteCard(ctx, id, actor, force)
 	if err != nil {
 		s.Errorf("bdd: delete: %v\n", err)

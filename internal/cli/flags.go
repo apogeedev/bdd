@@ -10,16 +10,27 @@ import (
 
 // GlobalFlags holds the flags shared by every bdd subcommand.
 type GlobalFlags struct {
+	// Policy is the execution policy this invocation runs under (see
+	// Policy in policy.go). Carried from RunOptions so every handler and
+	// helper (ResolveActor, HooksDisabled, openDB) consults it without new
+	// plumbing. The zero value is the local profile.
+	Policy Policy
+
 	// Workspace is the directory to resolve the workspace from (--workspace,
-	// -C). Empty means the current working directory.
+	// -C). Empty means the current working directory. Under the delegated
+	// policy it instead holds the embedding caller's authoritative
+	// workspace, fixed before any flag or environment is consulted.
 	Workspace string
 
-	// WorkspaceSource records where Workspace came from: "flag", "env", or
-	// "cwd". Set by ResolveWorkspace in Run, after ParseGlobalFlags returns.
+	// WorkspaceSource records where Workspace came from: "flag", "env",
+	// "cwd", or "runner" (delegated policy). Set in Run, after
+	// ParseGlobalFlags returns.
 	WorkspaceSource string
 
 	// Actor is the caller-supplied actor override (--actor). Empty means
 	// fall through the rest of the precedence chain; see ResolveActor.
+	// Under the delegated policy it instead holds the embedding caller's
+	// authoritative actor, returned verbatim by ResolveActor.
 	Actor string
 
 	// JSON requests machine-readable output.

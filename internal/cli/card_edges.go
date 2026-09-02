@@ -98,7 +98,7 @@ func runCardLabelMutate(g GlobalFlags, cmd *cobra.Command, args []string, s *Str
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	in := bdd.UpdateCard{Actor: actor}
 	if add {
 		in.AddLabels = []string{label}

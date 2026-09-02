@@ -43,13 +43,28 @@ Commands:
 }
 
 // RunOptions carries everything an embedding caller supplies to Run: the
-// argument vector, the streams the CLI reads from and writes to, and the
-// version/commit strings reported by `bdd version`.
+// argument vector, the streams the CLI reads from and writes to, the
+// version/commit strings reported by `bdd version`, and the execution
+// policy with the authoritative workspace/actor it requires.
 type RunOptions struct {
 	Args            []string
 	Stdin           io.Reader
 	Stdout, Stderr  io.Writer
 	Version, Commit string
+
+	// Policy selects the execution policy for this invocation (see Policy
+	// in policy.go). The zero value is the local profile, whose behavior is
+	// unchanged.
+	Policy Policy
+
+	// Workspace is the authoritative workspace directory under the
+	// delegated policy; it is ignored under the local profile.
+	Workspace string
+
+	// Actor is the authoritative actor recorded against mutations under the
+	// delegated policy; it is ignored under the local profile. A delegated
+	// invocation with an empty Actor is a usage error.
+	Actor string
 }
 
 // Run implements the CLI entry point. It never returns an error: every
@@ -65,7 +80,15 @@ func Run(ctx context.Context, opts RunOptions) int {
 		fmt.Fprintln(stderr, err)
 		return ExitUsage
 	}
-	global.Workspace, global.WorkspaceSource = ResolveWorkspace(global.Workspace)
+	// The pre-cobra pass is the single chokepoint for the delegated
+	// policy's rejections: these checks run before the help/version fast
+	// paths and before any database, filesystem, environment, or process
+	// side effect.
+	global.Policy = opts.Policy
+	if err := applyPolicy(&global, opts.Workspace, opts.Actor); err != nil {
+		fmt.Fprintln(stderr, err)
+		return ExitUsage
+	}
 
 	if len(rest) == 0 {
 		fmt.Fprint(stdout, helpTextFor())

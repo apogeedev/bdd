@@ -96,7 +96,7 @@ func runMemoryCreate(g GlobalFlags, cmd *cobra.Command, args []string, s *Stream
 	}
 	defer db.Close()
 
-	remember := bdd.Remember{Key: key, Body: body, Actor: ResolveActor(g.Actor)}
+	remember := bdd.Remember{Key: key, Body: body, Actor: g.ResolveActor()}
 	if havePrime {
 		remember.Prime = &prime
 	}
@@ -163,7 +163,7 @@ func runMemoryUpdate(g GlobalFlags, cmd *cobra.Command, args []string, s *Stream
 	}
 	defer db.Close()
 
-	remember := bdd.Remember{Key: key, Body: body, Actor: ResolveActor(g.Actor)}
+	remember := bdd.Remember{Key: key, Body: body, Actor: g.ResolveActor()}
 	if havePrime {
 		remember.Prime = &prime
 	}
@@ -285,7 +285,7 @@ func runMemoryRemove(g GlobalFlags, cmd *cobra.Command, args []string, s *Stream
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	if err := db.Forget(ctx, key, actor); err != nil {
 		s.Errorf("bdd: memory remove: %v\n", err)
 		return ExitCode(err)

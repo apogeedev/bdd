@@ -127,7 +127,7 @@ func runConfigSet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 		oldValue, _ = db.ConfigGet(ctx, key) // best-effort; ErrNotFound leaves oldValue empty
 	}
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	if err := db.ConfigSet(ctx, key, value, actor); err != nil {
 		s.Errorf("bdd: config set: %v\n", err)
 		return ExitCode(err)
@@ -174,7 +174,7 @@ func runConfigUnset(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	if err := db.ConfigUnset(ctx, key, actor); err != nil {
 		s.Errorf("bdd: config unset: %v\n", err)
 		return ExitCode(err)

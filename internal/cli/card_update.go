@@ -52,7 +52,7 @@ func runCardUpdate(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 		return ExitUsage
 	}
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 
 	// Build (and fully validate) the UpdateCard input before touching the
 	// database, so a malformed flag (e.g. --priority) is rejected before

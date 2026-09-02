@@ -30,9 +30,15 @@ type HooksResult struct {
 }
 
 // HooksDisabled reports whether hooks are force-disabled for this
-// invocation via --no-hooks, BDD_NO_HOOKS=1, or the BDD_HOOK_DEPTH
-// re-entrancy guard, independent of the hooks.enabled config gate.
+// invocation, independent of the hooks.enabled config gate. Under the
+// delegated policy hooks are structurally off first: no argument
+// (--no-hooks), config key (hooks.enabled), or environment variable
+// (BDD_NO_HOOKS) can turn them on. In the local profile, --no-hooks,
+// BDD_NO_HOOKS=1, or the BDD_HOOK_DEPTH re-entrancy guard disable them.
 func HooksDisabled(g GlobalFlags) bool {
+	if g.Policy.Delegated {
+		return true
+	}
 	if g.NoHooks {
 		return true
 	}

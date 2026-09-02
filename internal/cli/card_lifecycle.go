@@ -52,7 +52,7 @@ func runCardNote(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) i
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	note, err := db.AddNote(ctx, bdd.AddNote{CardID: id, Body: body, Author: actor})
 	if err != nil {
 		s.Errorf("bdd: note: %v\n", err)
@@ -92,7 +92,7 @@ func runCardClose(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	hs := loadHookSource(ctx, db, g, s, actor, bdd.HookEventStatusChange)
 
 	var card, pre *bdd.Card
@@ -125,7 +125,7 @@ func runCardReopen(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	hs := loadHookSource(ctx, db, g, s, actor, bdd.HookEventStatusChange)
 
 	var card, pre *bdd.Card
@@ -174,7 +174,7 @@ func runCardDefer(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	hs := loadHookSource(ctx, db, g, s, actor, bdd.HookEventStatusChange)
 
 	var card, pre *bdd.Card
@@ -214,7 +214,7 @@ func runCardHuman(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 	}
 	defer db.Close()
 
-	actor := ResolveActor(g.Actor)
+	actor := g.ResolveActor()
 	card, err := db.HumanCard(ctx, id, actor, reason)
 	if err != nil {
 		s.Errorf("bdd: human: %v\n", err)

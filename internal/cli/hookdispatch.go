@@ -39,7 +39,10 @@ type hookSource struct {
 // itself performs is HooksEnabled's config lookup, which is unavoidable to
 // answer the question at all.
 func loadHookSource(ctx context.Context, db *bdd.DB, g GlobalFlags, s *Streams, actor string, candidates ...bdd.HookEvent) *hookSource {
-	if HooksDisabled(g) || hooksReentrant() {
+	// Belt and braces: the delegated policy check is independent of
+	// HooksDisabled so a future refactor of HooksDisabled's local-profile
+	// conditions alone cannot reopen the exec.CommandContext path below.
+	if g.Policy.Delegated || HooksDisabled(g) || hooksReentrant() {
 		return nil
 	}
 
