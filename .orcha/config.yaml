@@ -1,6 +1,6 @@
+default_agent: opencode-glm
 project:
   name: bdd
-#default_agent: codex
 dispatch:
   max-active: 3
 llm:
@@ -24,6 +24,10 @@ llm:
     - --top-k
     - "64"
 agents:
+  - name: opencode-glm
+    model: openrouter/z-ai/glm-5.3-flash
+    permission_mode: yolo
+    reviewer: codex
   - name: claude-fable
     model: fable
     permission_mode: yolo
