@@ -4,3 +4,4 @@ llama-server.log
 llama-server.pid
 conversation_history/
 director_sessions/
+director_uploads/
