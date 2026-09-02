@@ -26,6 +26,7 @@ fuzz_short() {
   go test -run '^$' -fuzz '^FuzzCycleDetection$' -fuzztime "$FUZZTIME" .
   go test -run '^$' -fuzz '^FuzzParseGlobalFlags$' -fuzztime "$FUZZTIME" ./internal/cli
   go test -run '^$' -fuzz '^FuzzRun$' -fuzztime "$FUZZTIME" -parallel 2 ./internal/cli
+  go test -run '^$' -fuzz '^FuzzDelegatedRun$' -fuzztime "$FUZZTIME" -parallel 2 ./security
 }
 
 fixture() {
