@@ -182,7 +182,10 @@ type delegatedRule struct {
 
 	// denyFlags maps a flag name to its delegated-mode denial reason. A
 	// changed flag neither in allowFlags nor denyFlags is denied as
-	// unclassified.
+	// unclassified. Denied commands classify their flags here too, so a
+	// flag newly added to a denied command still fails CI until it is
+	// classified (the runtime command denial already fires first either
+	// way).
 	denyFlags map[string]string
 
 	// checkArgs, when non-nil, receives the command's positional arguments
@@ -198,13 +201,24 @@ type delegatedRule struct {
 // and mutate bdd-managed data in the caller-selected workspace, but starts
 // no child process and touches no caller-selected host path.
 //
+// Every command must classify exactly its registered flag set — allowFlags
+// union denyFlags, including commands denied outright, whose flags are
+// listed in denyFlags with the reason each is not independently usable —
+// so a newly added flag fails CI until it is classified, even on a denied
+// command.
+//
 // Group commands (config, memory, rune, label, attachment) are classified
 // too: their fallback handlers only print usage errors, so they are allowed
 // with no flags. The five global flags are not listed here; they are
 // stripped before cobra parses (see ParseGlobalFlags) and their delegated
 // handling is applyPolicy's, not this map's.
 var delegatedRules = map[string]delegatedRule{
-	"init": {deny: "creates bdd data under a caller-selected host path; prepare the workspace locally before delegating"},
+	"init": {
+		deny: "creates bdd data under a caller-selected host path; prepare the workspace locally before delegating",
+		denyFlags: map[string]string{
+			"prefix": "only shapes the workspace init creates, and init is denied in delegated mode: it creates bdd data under a caller-selected host path",
+		},
+	},
 
 	"status": {allowFlags: []string{"upgrade"}},
 
@@ -288,8 +302,18 @@ var delegatedRules = map[string]delegatedRule{
 
 	"delete": {allowFlags: []string{"force"}},
 
-	"snapshot": {deny: "writes the database backup to a caller-selected host path (the workspace root by default); back up the workspace with your own tooling"},
-	"restore":  {deny: "replaces the workspace database from a caller-selected host snapshot path"},
+	"snapshot": {
+		deny: "writes the database backup to a caller-selected host path (the workspace root by default); back up the workspace with your own tooling",
+		denyFlags: map[string]string{
+			"output": "only relocates the backup snapshot writes, and snapshot is denied in delegated mode: it writes a backup to a caller-selected host path",
+		},
+	},
+	"restore": {
+		deny: "replaces the workspace database from a caller-selected host snapshot path",
+		denyFlags: map[string]string{
+			"force": "only acknowledges restore's destructive swap, and restore is denied in delegated mode: it replaces the workspace database from a caller-selected host snapshot path",
+		},
+	},
 
 	"prime": {allowFlags: []string{"memory-limit", "no-memories", "full"}},
 }

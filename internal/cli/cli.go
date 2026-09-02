@@ -47,9 +47,15 @@ Commands:
 // version/commit strings reported by `bdd version`, and the execution
 // policy with the authoritative workspace/actor it requires.
 type RunOptions struct {
-	Args            []string
-	Stdin           io.Reader
-	Stdout, Stderr  io.Writer
+	Args           []string
+	Stdin          io.Reader
+	Stdout, Stderr io.Writer
+
+	// Version and Commit are reported by the `bdd version` fast path.
+	// They are the binary's private stamping channel (cmd/bdd passes its
+	// ldflags-stamped values here); they are deliberately absent from the
+	// public github.com/viq111/bdd/cli facade, whose `bdd version` reports
+	// the defaults below. Empty values report "dev" and "unspecified".
 	Version, Commit string
 
 	// Policy selects the execution policy for this invocation (see Policy
@@ -73,7 +79,14 @@ type RunOptions struct {
 // SQLite, keeping that fast path intact regardless of what global flags
 // precede them.
 func Run(ctx context.Context, opts RunOptions) int {
-	args, stdout, stderr, version, commit := opts.Args, opts.Stdout, opts.Stderr, opts.Version, opts.Commit
+	args, stdout, stderr := opts.Args, opts.Stdout, opts.Stderr
+	version, commit := opts.Version, opts.Commit
+	if version == "" {
+		version = "dev"
+	}
+	if commit == "" {
+		commit = "unspecified"
+	}
 
 	global, rest, err := ParseGlobalFlags(args)
 	if err != nil {

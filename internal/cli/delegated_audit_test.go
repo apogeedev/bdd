@@ -18,13 +18,12 @@ import (
 
 // TestDelegatedRulesCoverTree is the fail-closed, living audit of the
 // delegated classification map (delegatedRules in cobra_tree.go): every
-// command built by buildRoot must have a map entry, and — for every command
-// that is not denied outright — allowFlags union denyFlags must name exactly
-// the set of flags registered on that command. A new command or a new flag
-// fails CI until it is classified, so a future file-taking command or flag
-// cannot silently become reachable in delegated mode. (Denied commands'
-// flags are not required to be classified: the whole-command denial already
-// covers them, though a stale flag entry is still an error.)
+// command built by buildRoot must have a map entry, and allowFlags union
+// denyFlags must name exactly the set of flags registered on that command —
+// including commands denied outright, whose flags are classified in
+// denyFlags with a reason each. A new command, or a new flag on any command
+// (denied or not), fails CI until it is classified, so a future file-taking
+// command or flag cannot silently become reachable in delegated mode.
 func TestDelegatedRulesCoverTree(t *testing.T) {
 	root := buildRoot(GlobalFlags{}, &Streams{Stdout: io.Discard, Stderr: io.Discard}, nil)
 
@@ -68,12 +67,6 @@ func classifyCommand(t *testing.T, cmd *cobra.Command) {
 		if !registered[f] {
 			t.Errorf("delegatedRules[%q]: classifies flag %q, which is not registered on the command; remove the stale entry", name, f)
 		}
-	}
-
-	// A denied command never reaches flag handling, so its flags need no
-	// classification; the command denial already fails closed.
-	if rule.deny != "" {
-		return
 	}
 
 	for f := range registered {
@@ -274,7 +267,9 @@ func declaredConfigKeyConstants(t *testing.T) []configKeyConst {
 // and checks that the public facade's documentation is complete — the
 // Runner, Profile, and exit-code contract an embedder needs — with no
 // stub-style language, mirroring TestGoDocHasNoAlwaysFailingSurface's check
-// of the root package.
+// of the root package. It also checks the facade stayed bounded to the
+// review-specified contract: no version/commit stamping fields (those are
+// private to cmd/bdd via internal RunOptions).
 func TestGoDocRunnerFacade(t *testing.T) {
 	out, err := exec.Command("go", "doc", "-all", "github.com/viq111/bdd/cli").CombinedOutput()
 	if err != nil {
@@ -295,6 +290,14 @@ func TestGoDocRunnerFacade(t *testing.T) {
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("go doc -all github.com/viq111/bdd/cli does not mention %q; the facade's documented API is incomplete:\n%s", want, out)
+		}
+	}
+	// The facade is bounded to the specified embedder contract; a new
+	// exported field (like the version/commit stamping this review
+	// required be kept private to cmd/bdd) fails here.
+	for _, banned := range []string{"Version", "Commit"} {
+		if strings.Contains(text, banned) {
+			t.Errorf("go doc -all github.com/viq111/bdd/cli mentions %q; the public facade is bounded to Runner{Workspace, Actor, Stdin, Stdout, Stderr, Profile}, Run, Profile, and the five exit codes:\n%s", banned, out)
 		}
 	}
 	lower := strings.ToLower(text)

@@ -27,8 +27,11 @@ code := r.Run(ctx, []string{"show", "bdd-a1b", "--json"})
 // what the binary would have printed.
 ```
 
-`cmd/bdd` itself runs the same `Runner` in its default `ProfileLocal`, so
-the binary and the embedded runner share one code path and cannot drift.
+`cmd/bdd` drives the same internal dispatch this runner wraps, so the
+binary and the embedded runner share one code path and cannot drift. The
+binary's stamped version/commit strings are private to `cmd/bdd` (they flow
+through an internal entry point); an embedded runner's `bdd version`
+reports "dev (unspecified)".
 
 ## The guarantee
 
@@ -93,10 +96,13 @@ tests. A command or flag that is not in the map is denied at runtime as
 *unclassified* and fails the audit tests until it is classified — so a
 future file-taking command or flag cannot silently become reachable in
 delegated mode, and a future `os/exec` import anywhere in the CLI cannot
-silently reopen a child-process path. The same applies to config keys bdd
-itself declares: every `ConfigKey*` constant has an explicit delegated-mode
-disposition, while arbitrary unrecognized keys stay allowed (they are inert
-rows).
+silently reopen a child-process path. Every command must classify exactly
+its registered flag set, including commands denied outright (their flags
+are classified as denied, with a reason each), so a flag added to a denied
+command still fails CI until it is classified. The same applies to config
+keys bdd itself declares: every `ConfigKey*` constant has an explicit
+delegated-mode disposition, while arbitrary unrecognized keys stay allowed
+(they are inert rows).
 
 ## What stays the embedding application's responsibility
 

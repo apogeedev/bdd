@@ -24,8 +24,8 @@ func runRunner(t *testing.T, r Runner, stdin string, args ...string) (int, strin
 // TestRunnerLocalMatchesBinaryBehavior (bdd-usc4bi AC1) verifies that a
 // ProfileLocal runner runs the same handlers with the same output and exit
 // codes as the binary's code path: init, create, and show --json behave
-// identically, and the version fast path reports the runner's version
-// strings.
+// identically, and the version fast path reports the facade's fixed
+// strings (stamped version/commit are private to the bdd binary).
 func TestRunnerLocalMatchesBinaryBehavior(t *testing.T) {
 	dir := t.TempDir()
 
@@ -60,13 +60,9 @@ func TestRunnerLocalMatchesBinaryBehavior(t *testing.T) {
 		t.Fatalf("show missing exit = %d, want %d (stderr=%q)", code, ExitNotFound, stderr)
 	}
 
-	code, stdout, _ = runRunner(t, Runner{Profile: ProfileLocal, Version: "9.9.9", Commit: "abc"}, "", "version")
-	if code != ExitSuccess || !strings.Contains(stdout, "bdd version 9.9.9 (abc)") {
-		t.Fatalf("version = (%d, %q), want the runner's version strings", code, stdout)
-	}
-
-	// Default version strings for an embedding caller that leaves them
-	// empty.
+	// The facade has no version-stamping fields: an embedded runner's
+	// `bdd version` reports the fixed dev strings, while the binary's
+	// stamped values flow through cmd/bdd's internal entry point.
 	code, stdout, _ = runRunner(t, r, "", "version")
 	if code != ExitSuccess || !strings.Contains(stdout, "bdd version dev (unspecified)") {
 		t.Fatalf("version default = (%d, %q)", code, stdout)

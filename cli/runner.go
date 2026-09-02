@@ -18,9 +18,9 @@
 //
 //   - ProfileLocal (the zero value) is the bdd binary's behavior: flag and
 //     environment discovery for the workspace and actor, upward workspace
-//     walking, and hooks.yaml firing per its config gate. cmd/bdd runs this
-//     profile, so the binary and an embedded local runner share one code
-//     path.
+//     walking, and hooks.yaml firing per its config gate. cmd/bdd drives
+//     the same internal dispatch this runner wraps, so the binary and an
+//     embedded local runner share one code path.
 //
 //   - ProfileDelegated is the restricted execution profile for driving bdd
 //     on behalf of an untrusted agent. The embedding caller — not the
@@ -124,12 +124,6 @@ type Runner struct {
 	// Profile selects the execution policy (see the package
 	// documentation). The zero value is ProfileLocal.
 	Profile Profile
-
-	// Version and Commit are reported by the `bdd version` fast path.
-	// They exist so cmd/bdd can keep its stamped version/commit flowing
-	// through the same runner the embedding API uses; an embedding caller
-	// normally leaves them empty, which reports "dev (unspecified)".
-	Version, Commit string
 }
 
 // Run executes one bdd invocation and returns its exit code (one of the
@@ -137,6 +131,10 @@ type Runner struct {
 // reported on the runner's stderr and reflected in the exit code, exactly
 // like the binary. ctx is threaded to the command handlers and their
 // database operations, so cancelling it cancels the invocation.
+//
+// The runner is the whole embedder contract. The bdd binary's stamped
+// version/commit strings are private to cmd/bdd; an embedded runner's
+// `bdd version` reports "dev (unspecified)".
 func (r Runner) Run(ctx context.Context, args []string) int {
 	stdin := r.Stdin
 	if stdin == nil {
@@ -156,8 +154,6 @@ func (r Runner) Run(ctx context.Context, args []string) int {
 		Stdin:     stdin,
 		Stdout:    stdout,
 		Stderr:    stderr,
-		Version:   r.versionOrDefault(),
-		Commit:    r.commitOrDefault(),
 		Workspace: r.Workspace,
 		Actor:     r.Actor,
 	}
@@ -177,18 +173,4 @@ func (r Runner) Run(ctx context.Context, args []string) int {
 		opts.Policy = cli.Policy{Delegated: true}
 	}
 	return cli.Run(ctx, opts)
-}
-
-func (r Runner) versionOrDefault() string {
-	if r.Version == "" {
-		return "dev"
-	}
-	return r.Version
-}
-
-func (r Runner) commitOrDefault() string {
-	if r.Commit == "" {
-		return "unspecified"
-	}
-	return r.Commit
 }
