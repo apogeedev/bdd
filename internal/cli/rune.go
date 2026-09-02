@@ -120,7 +120,7 @@ func runRuneSet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) in
 		body, haveBody = string(data), true
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "rune set", s)
 	if db == nil {
 		return code
@@ -170,7 +170,7 @@ func runRuneGet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) in
 	}
 	key := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "rune get", s)
 	if db == nil {
 		return code
@@ -194,7 +194,7 @@ func runRuneList(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) i
 	kind, _ := flagString(fs, "kind")
 	all := flagBool(fs, "all")
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, dbCode := openDB(ctx, g, "rune list", s)
 	if db == nil {
 		return dbCode
@@ -225,7 +225,7 @@ func runRuneSearch(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 	kind, _ := flagString(fs, "kind")
 	all := flagBool(fs, "all")
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, dbCode := openDB(ctx, g, "rune search", s)
 	if db == nil {
 		return dbCode
@@ -254,7 +254,7 @@ func runRuneSetEnabled(g GlobalFlags, cmd *cobra.Command, args []string, s *Stre
 	}
 	force := flagBool(cmd.Flags(), "force")
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, cmdName, s)
 	if db == nil {
 		return code
@@ -287,7 +287,7 @@ func runRuneRemove(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 	}
 	force := flagBool(cmd.Flags(), "force")
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "rune remove", s)
 	if db == nil {
 		return code

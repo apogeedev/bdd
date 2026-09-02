@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -90,7 +89,7 @@ func runMemoryCreate(g GlobalFlags, cmd *cobra.Command, args []string, s *Stream
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "memory create", s)
 	if db == nil {
 		return code
@@ -157,7 +156,7 @@ func runMemoryUpdate(g GlobalFlags, cmd *cobra.Command, args []string, s *Stream
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "memory update", s)
 	if db == nil {
 		return code
@@ -190,7 +189,7 @@ func runMemoryList(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 	if len(args) > 0 {
 		return reportUnknownArg(s, "memory list", args[0])
 	}
-	return listMemories(g, "", "memory list", s)
+	return listMemories(g, cmd, "", "memory list", s)
 }
 
 // runMemorySearch implements `bdd memory search <query>`.
@@ -199,13 +198,13 @@ func runMemorySearch(g GlobalFlags, cmd *cobra.Command, args []string, s *Stream
 		s.Errorf("bdd: memory search: expected exactly one query argument\n")
 		return ExitUsage
 	}
-	return listMemories(g, args[0], "memory search", s)
+	return listMemories(g, cmd, args[0], "memory search", s)
 }
 
 // listMemories lists memories matching query (empty for all), shared by
 // runMemoryList and runMemorySearch.
-func listMemories(g GlobalFlags, query, label string, s *Streams) int {
-	ctx := context.Background()
+func listMemories(g GlobalFlags, cmd *cobra.Command, query, label string, s *Streams) int {
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, label, s)
 	if db == nil {
 		return code
@@ -247,7 +246,7 @@ func runMemoryGet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 	}
 	key := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "memory get", s)
 	if db == nil {
 		return code
@@ -279,7 +278,7 @@ func runMemoryRemove(g GlobalFlags, cmd *cobra.Command, args []string, s *Stream
 	}
 	key := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "memory remove", s)
 	if db == nil {
 		return code

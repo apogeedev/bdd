@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"context"
-
 	"github.com/spf13/cobra"
 )
 
@@ -14,7 +12,7 @@ func runCardShow(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) i
 	}
 	id := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "show", s)
 	if db == nil {
 		return code

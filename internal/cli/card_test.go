@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -13,10 +15,18 @@ import (
 // --workspace and fails the test if the exit code doesn't match want.
 func runCLI(t *testing.T, dir string, want int, args ...string) (stdout, stderr string) {
 	t.Helper()
+	return runCLIStdin(t, dir, want, strings.NewReader(""), args...)
+}
+
+// runCLIStdin is runCLI, but lets the caller supply the reader Run sees as
+// stdin, proving stdin-reading commands consume the caller-supplied reader
+// rather than the process's standard input.
+func runCLIStdin(t *testing.T, dir string, want int, stdin io.Reader, args ...string) (stdout, stderr string) {
+	t.Helper()
 	var out, errBuf bytes.Buffer
 	full := append([]string{}, args...)
 	full = append(full, "--workspace", dir)
-	code := Run(full, &out, &errBuf, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: full, Stdin: stdin, Stdout: &out, Stderr: &errBuf, Version: "dev", Commit: "unspecified"})
 	if code != want {
 		t.Fatalf("Run(%v) exit = %d, want %d, stdout=%q stderr=%q", args, code, want, out.String(), errBuf.String())
 	}
@@ -94,7 +104,7 @@ func TestCreateSilentEmitsExactlyID(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var out, errBuf bytes.Buffer
-	code := Run([]string{"--workspace", dir, "--silent", "create", "--type", "chore", "a chore"}, &out, &errBuf, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "--silent", "create", "--type", "chore", "a chore"}, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errBuf, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("exit = %d, stderr = %q", code, errBuf.String())
 	}
@@ -170,17 +180,7 @@ func TestCreateFileVariantRejectsInvalidUTF8(t *testing.T) {
 func TestCreateStdinRejectsInvalidUTF8(t *testing.T) {
 	dir := initTestWorkspace(t)
 
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Write([]byte("bad \xff\xfe bytes"))
-	w.Close()
-	origStdin := os.Stdin
-	os.Stdin = r
-	defer func() { os.Stdin = origStdin }()
-
-	_, stderr := runCLI(t, dir, ExitUsage, "create", "--type", "feature", "--title", "t", "--stdin")
+	_, stderr := runCLIStdin(t, dir, ExitUsage, strings.NewReader("bad \xff\xfe bytes"), "create", "--type", "feature", "--title", "t", "--stdin")
 	if !strings.Contains(stderr, "UTF-8") {
 		t.Fatalf("stderr = %q, want mention of UTF-8", stderr)
 	}
@@ -189,18 +189,8 @@ func TestCreateStdinRejectsInvalidUTF8(t *testing.T) {
 func TestCreateStdinFillsSoleRequiredField(t *testing.T) {
 	dir := initTestWorkspace(t)
 
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.WriteString("acceptance via stdin")
-	w.Close()
-	origStdin := os.Stdin
-	os.Stdin = r
-	defer func() { os.Stdin = origStdin }()
-
 	var out, errBuf bytes.Buffer
-	code := Run([]string{"--workspace", dir, "--json", "create", "--type", "feature", "--title", "t", "--stdin"}, &out, &errBuf, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "--json", "create", "--type", "feature", "--title", "t", "--stdin"}, Stdin: strings.NewReader("acceptance via stdin"), Stdout: &out, Stderr: &errBuf, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("exit = %d, stderr = %q", code, errBuf.String())
 	}
@@ -216,17 +206,7 @@ func TestCreateStdinFillsSoleRequiredField(t *testing.T) {
 func TestCreateStdinAmbiguous(t *testing.T) {
 	dir := initTestWorkspace(t)
 
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.WriteString("x")
-	w.Close()
-	origStdin := os.Stdin
-	os.Stdin = r
-	defer func() { os.Stdin = origStdin }()
-
-	_, stderr := runCLI(t, dir, ExitUsage, "create", "--type", "bug", "--title", "t", "--stdin")
+	_, stderr := runCLIStdin(t, dir, ExitUsage, strings.NewReader("x"), "create", "--type", "bug", "--title", "t", "--stdin")
 	if !strings.Contains(stderr, "ambiguous") {
 		t.Fatalf("stderr = %q", stderr)
 	}
@@ -783,18 +763,8 @@ func TestNoteStdin(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "notable")
 
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.WriteString("note from stdin")
-	w.Close()
-	origStdin := os.Stdin
-	os.Stdin = r
-	defer func() { os.Stdin = origStdin }()
-
 	var out, errBuf bytes.Buffer
-	code := Run([]string{"--workspace", dir, "--json", "note", id, "--stdin"}, &out, &errBuf, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "--json", "note", id, "--stdin"}, Stdin: strings.NewReader("note from stdin"), Stdout: &out, Stderr: &errBuf, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("exit = %d, stderr = %q", code, errBuf.String())
 	}
@@ -811,17 +781,7 @@ func TestNoteStdinRejectsInvalidUTF8(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "notable")
 
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Write([]byte("bad \xff\xfe bytes"))
-	w.Close()
-	origStdin := os.Stdin
-	os.Stdin = r
-	defer func() { os.Stdin = origStdin }()
-
-	_, stderr := runCLI(t, dir, ExitUsage, "note", id, "--stdin")
+	_, stderr := runCLIStdin(t, dir, ExitUsage, strings.NewReader("bad \xff\xfe bytes"), "note", id, "--stdin")
 	if !strings.Contains(stderr, "UTF-8") {
 		t.Fatalf("stderr = %q, want mention of UTF-8", stderr)
 	}

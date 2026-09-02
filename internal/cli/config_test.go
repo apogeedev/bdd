@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ func initTestWorkspace(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"init", "--prefix", "acme", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"init", "--prefix", "acme", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(init) exit = %d, stderr = %q", code, stderr.String())
 	}
 	return dir
@@ -23,7 +24,7 @@ func TestConfigSetGetUnsetRoundTrip(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "set", "--workspace", dir, "greeting", "hello"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "greeting", "hello"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config set) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -36,7 +37,7 @@ func TestConfigSetGetUnsetRoundTrip(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "get", "--workspace", dir, "--json", "greeting"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"config", "get", "--workspace", dir, "--json", "greeting"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -50,14 +51,14 @@ func TestConfigSetGetUnsetRoundTrip(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "unset", "--workspace", dir, "greeting"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"config", "unset", "--workspace", dir, "greeting"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config unset) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "get", "--workspace", dir, "greeting"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"config", "get", "--workspace", dir, "greeting"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitNotFound {
 		t.Fatalf("Run(config get) after unset exit = %d, want %d", code, ExitNotFound)
 	}
@@ -67,18 +68,18 @@ func TestConfigListJSON(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"config", "set", "--workspace", dir, "a", "1"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "a", "1"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(config set a) exit = %d, stderr = %q", code, stderr.String())
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := Run([]string{"config", "set", "--workspace", dir, "b", "2"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "b", "2"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(config set b) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"config", "list", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"config", "list", "--workspace", dir, "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config list) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -100,7 +101,7 @@ func TestConfigSetStatusCustomPreviewsReadinessImpact(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "set", "--workspace", dir, "status.custom", "qa_testing:wip"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "status.custom", "qa_testing:wip"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config set status.custom) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -109,7 +110,7 @@ func TestConfigSetStatusCustomPreviewsReadinessImpact(t *testing.T) {
 	// impact.
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "set", "--workspace", dir, "--json", "status.custom", "qa_testing:active"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "--json", "status.custom", "qa_testing:active"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config set status.custom) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -126,7 +127,7 @@ func TestConfigSetRejectsBadStatusCategory(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "set", "--workspace", dir, "status.custom", "oops:not_a_category"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "status.custom", "oops:not_a_category"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(config set) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -139,7 +140,7 @@ func TestConfigGetMissingKeyIsNotFound(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "get", "--workspace", dir, "does.not.exist"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"config", "get", "--workspace", dir, "does.not.exist"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitNotFound {
 		t.Fatalf("Run(config get) exit = %d, want %d", code, ExitNotFound)
 	}
@@ -152,7 +153,7 @@ func TestConfigSetGetWorkspacePrefixRoundTrip(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "set", "--workspace", dir, "workspace.prefix", "example-platform"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "workspace.prefix", "example-platform"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config set workspace.prefix) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -165,7 +166,7 @@ func TestConfigSetGetWorkspacePrefixRoundTrip(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "get", "--workspace", dir, "workspace.prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"config", "get", "--workspace", dir, "workspace.prefix"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config get workspace.prefix) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -178,7 +179,7 @@ func TestConfigSetGetWorkspacePrefixRoundTrip(t *testing.T) {
 	// itself (see the ConfigList doc comment).
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "list", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"config", "list", "--workspace", dir, "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config list) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -204,7 +205,7 @@ func TestConfigSetWorkspacePrefixRejectsInvalidValue(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "set", "--workspace", dir, "workspace.prefix", "Bad Prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "workspace.prefix", "Bad Prefix"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(config set workspace.prefix) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -214,7 +215,7 @@ func TestConfigSetWorkspacePrefixRejectsInvalidValue(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "get", "--workspace", dir, "workspace.prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"config", "get", "--workspace", dir, "workspace.prefix"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config get workspace.prefix) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -227,7 +228,7 @@ func TestConfigUnsetWorkspacePrefixIsRejected(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "unset", "--workspace", dir, "workspace.prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"config", "unset", "--workspace", dir, "workspace.prefix"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(config unset workspace.prefix) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -237,7 +238,7 @@ func TestConfigUnsetWorkspacePrefixIsRejected(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"config", "get", "--workspace", dir, "workspace.prefix"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"config", "get", "--workspace", dir, "workspace.prefix"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(config get workspace.prefix) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -256,7 +257,7 @@ func TestConfigSetRejectsPrefixLookAlikeKeys(t *testing.T) {
 	for _, key := range []string{"prefix", "issue-prefix", "issue_prefix", "workspace-prefix"} {
 		t.Run(key, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := Run([]string{"config", "set", "--workspace", dir, key, "example-platform"}, &stdout, &stderr, "dev", "unspecified")
+			code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, key, "example-platform"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 			if code != ExitUsage {
 				t.Fatalf("Run(config set %s) exit = %d, want %d, stderr = %q", key, code, ExitUsage, stderr.String())
 			}
@@ -266,7 +267,7 @@ func TestConfigSetRejectsPrefixLookAlikeKeys(t *testing.T) {
 
 			// No row named key was created in the config table.
 			var listOut, listErr bytes.Buffer
-			listCode := Run([]string{"config", "list", "--workspace", dir, "--json"}, &listOut, &listErr, "dev", "unspecified")
+			listCode := Run(context.Background(), RunOptions{Args: []string{"config", "list", "--workspace", dir, "--json"}, Stdin: strings.NewReader(""), Stdout: &listOut, Stderr: &listErr, Version: "dev", Commit: "unspecified"})
 			if listCode != ExitSuccess {
 				t.Fatalf("Run(config list) exit = %d, stderr = %q", listCode, listErr.String())
 			}
@@ -313,7 +314,7 @@ func TestConfigCommandsRejectRemovedDBFlag(t *testing.T) {
 				var stdout, stderr bytes.Buffer
 				args := append(append([]string{}, form.lead...), tc.args...)
 				args = append(args, "--workspace", dir)
-				code := Run(args, &stdout, &stderr, "dev", "unspecified")
+				code := Run(context.Background(), RunOptions{Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 				if code != ExitUsage {
 					t.Fatalf("Run(%v) exit = %d, want %d, stderr=%q", args, code, ExitUsage, stderr.String())
 				}

@@ -226,7 +226,7 @@ func runPrime(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int 
 		limit = n
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "prime", s)
 	if db == nil {
 		return code

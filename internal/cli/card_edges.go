@@ -10,26 +10,26 @@ import (
 
 // runCardParents implements `bdd parents <id>`.
 func runCardParents(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int {
-	return runCardEdgeList(g, args, s, "parents", func(ctx context.Context, db *bdd.DB, id string) ([]bdd.CardRef, error) {
+	return runCardEdgeList(g, cmd, args, s, "parents", func(ctx context.Context, db *bdd.DB, id string) ([]bdd.CardRef, error) {
 		return db.Parents(ctx, id)
 	})
 }
 
 // runCardChildren implements `bdd children <id>`.
 func runCardChildren(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int {
-	return runCardEdgeList(g, args, s, "children", func(ctx context.Context, db *bdd.DB, id string) ([]bdd.CardRef, error) {
+	return runCardEdgeList(g, cmd, args, s, "children", func(ctx context.Context, db *bdd.DB, id string) ([]bdd.CardRef, error) {
 		return db.Children(ctx, id)
 	})
 }
 
-func runCardEdgeList(g GlobalFlags, args []string, s *Streams, cmdName string, fetch func(context.Context, *bdd.DB, string) ([]bdd.CardRef, error)) int {
+func runCardEdgeList(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams, cmdName string, fetch func(context.Context, *bdd.DB, string) ([]bdd.CardRef, error)) int {
 	if len(args) != 1 {
 		s.Errorf("bdd: %s: expected exactly one card id argument\n", cmdName)
 		return ExitUsage
 	}
 	id := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, cmdName, s)
 	if db == nil {
 		return code
@@ -91,7 +91,7 @@ func runCardLabelMutate(g GlobalFlags, cmd *cobra.Command, args []string, s *Str
 	}
 	id, label := args[0], args[1]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, cmdName, s)
 	if db == nil {
 		return code
@@ -136,7 +136,7 @@ func runCardLabelList(g GlobalFlags, cmd *cobra.Command, args []string, s *Strea
 	}
 	id := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "label list", s)
 	if db == nil {
 		return code

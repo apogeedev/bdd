@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 
@@ -28,7 +27,7 @@ func runStatus(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int
 	}
 	upgrade := flagBool(cmd.Flags(), "upgrade")
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "status", s)
 	if db == nil {
 		return code

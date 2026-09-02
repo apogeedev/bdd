@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
@@ -32,7 +31,7 @@ func runCardDelete(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "delete", s)
 	if db == nil {
 		return code

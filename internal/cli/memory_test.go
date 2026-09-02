@@ -2,8 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 )
@@ -12,7 +12,7 @@ func TestMemoryCreateWithKeyAndGet(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "create", "--workspace", dir, "--key", "testing-race", "Always run the race tests"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "testing-race", "Always run the race tests"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -22,7 +22,7 @@ func TestMemoryCreateWithKeyAndGet(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"memory", "get", "--workspace", dir, "testing-race"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"memory", "get", "--workspace", dir, "testing-race"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -35,7 +35,7 @@ func TestMemoryCreateRequiresKey(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "create", "--workspace", dir, "body with no key"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "body with no key"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(memory create without --key) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -48,21 +48,21 @@ func TestMemoryCreateFailsOnExistingKey(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "create", "--workspace", dir, "--key", "dup", "first body"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "dup", "first body"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"memory", "create", "--workspace", dir, "--key", "dup", "second body"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "dup", "second body"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code == ExitSuccess {
 		t.Fatalf("Run(memory create) on existing key: want failure, got exit 0")
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"memory", "get", "--workspace", dir, "dup"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"memory", "get", "--workspace", dir, "dup"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -75,13 +75,13 @@ func TestMemoryUpdateModifiesExistingKey(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"memory", "create", "--workspace", dir, "--key", "style", "prefer small PRs"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "style", "prefer small PRs"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"memory", "update", "--workspace", dir, "style", "prefer small PRs, always"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "update", "--workspace", dir, "style", "prefer small PRs, always"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory update) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -91,7 +91,7 @@ func TestMemoryUpdateModifiesExistingKey(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"memory", "get", "--workspace", dir, "style"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"memory", "get", "--workspace", dir, "style"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -104,7 +104,7 @@ func TestMemoryUpdateFailsOnMissingKey(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "update", "--workspace", dir, "missing-key", "x"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "update", "--workspace", dir, "missing-key", "x"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code == ExitSuccess {
 		t.Fatalf("Run(memory update) on missing key: want failure, got exit 0")
 	}
@@ -114,7 +114,7 @@ func TestMemorySetIsRemoved(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "set", "--workspace", dir, "body"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "set", "--workspace", dir, "body"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(memory set) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -127,7 +127,7 @@ func TestMemoryCreatePrimeDefaultsToOptionalAndAcceptsRequired(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "create", "--workspace", dir, "--key", "default-prime", "body", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "default-prime", "body", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -141,7 +141,7 @@ func TestMemoryCreatePrimeDefaultsToOptionalAndAcceptsRequired(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"memory", "create", "--workspace", dir, "--key", "required-prime", "--prime", "required", "body", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "required-prime", "--prime", "required", "body", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -157,7 +157,7 @@ func TestMemoryCreatePrimeRejectsInvalidValue(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "create", "--workspace", dir, "--key", "bad-prime", "--prime", "sometimes", "body"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "bad-prime", "--prime", "sometimes", "body"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(memory create --prime sometimes) exit = %d, want %d (stderr=%s)", code, ExitUsage, stderr.String())
 	}
@@ -166,28 +166,15 @@ func TestMemoryCreatePrimeRejectsInvalidValue(t *testing.T) {
 func TestMemoryCreateStdin(t *testing.T) {
 	dir := initTestWorkspace(t)
 
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.WriteString("from stdin"); err != nil {
-		t.Fatal(err)
-	}
-	w.Close()
-
-	origStdin := os.Stdin
-	os.Stdin = r
-	defer func() { os.Stdin = origStdin }()
-
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "create", "--workspace", dir, "--key", "from-pipe", "--stdin"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "from-pipe", "--stdin"}, Stdin: strings.NewReader("from stdin"), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create --stdin) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"memory", "get", "--workspace", dir, "from-pipe"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"memory", "get", "--workspace", dir, "from-pipe"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -200,33 +187,20 @@ func TestMemoryUpdateStdin(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"memory", "create", "--workspace", dir, "--key", "from-pipe", "original"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "from-pipe", "original"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.WriteString("from stdin"); err != nil {
-		t.Fatal(err)
-	}
-	w.Close()
-
-	origStdin := os.Stdin
-	os.Stdin = r
-	defer func() { os.Stdin = origStdin }()
-
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"memory", "update", "--workspace", dir, "from-pipe", "--stdin"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "update", "--workspace", dir, "from-pipe", "--stdin"}, Stdin: strings.NewReader("from stdin"), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory update --stdin) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"memory", "get", "--workspace", dir, "from-pipe"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"memory", "get", "--workspace", dir, "from-pipe"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -239,7 +213,7 @@ func TestMemoryCreateRejectsBodyAndStdinTogether(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "create", "--workspace", dir, "--key", "x", "body", "--stdin"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "x", "body", "--stdin"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(memory create) exit = %d, want %d", code, ExitUsage)
 	}
@@ -249,13 +223,13 @@ func TestMemoryUpdateRejectsBodyAndStdinTogether(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"memory", "create", "--workspace", dir, "--key", "x", "body"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "x", "body"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"memory", "update", "--workspace", dir, "x", "body", "--stdin"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "update", "--workspace", dir, "x", "body", "--stdin"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(memory update) exit = %d, want %d", code, ExitUsage)
 	}
@@ -268,7 +242,7 @@ func TestMemoryListListsEverything(t *testing.T) {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
 		full := append([]string{"memory", "create", "--workspace", dir}, args...)
-		if code := Run(full, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+		if code := Run(context.Background(), RunOptions{Args: full, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 			t.Fatalf("Run(memory create %v) exit = %d, stderr = %q", args, code, stderr.String())
 		}
 	}
@@ -276,7 +250,7 @@ func TestMemoryListListsEverything(t *testing.T) {
 	run("--key", "beta", "about dogs")
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "list", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "list", "--workspace", dir, "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory list) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -296,7 +270,7 @@ func TestMemorySearchQueryFiltersByKeyOrBody(t *testing.T) {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
 		full := append([]string{"memory", "create", "--workspace", dir}, args...)
-		if code := Run(full, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+		if code := Run(context.Background(), RunOptions{Args: full, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 			t.Fatalf("Run(memory create %v) exit = %d, stderr = %q", args, code, stderr.String())
 		}
 	}
@@ -304,7 +278,7 @@ func TestMemorySearchQueryFiltersByKeyOrBody(t *testing.T) {
 	run("--key", "beta", "about dogs")
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "search", "--workspace", dir, "--json", "cats"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "search", "--workspace", dir, "--json", "cats"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory search) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -321,20 +295,20 @@ func TestMemoryRemoveDeletesMemory(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"memory", "create", "--workspace", dir, "--key", "temp", "body"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"memory", "create", "--workspace", dir, "--key", "temp", "body"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"memory", "remove", "--workspace", dir, "temp"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "remove", "--workspace", dir, "temp"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory remove) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"memory", "get", "--workspace", dir, "temp"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"memory", "get", "--workspace", dir, "temp"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitNotFound {
 		t.Fatalf("Run(memory get) after remove exit = %d, want %d", code, ExitNotFound)
 	}
@@ -344,7 +318,7 @@ func TestMemoryRemoveMissingKeyIsNotFound(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"memory", "remove", "--workspace", dir, "does-not-exist"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"memory", "remove", "--workspace", dir, "does-not-exist"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitNotFound {
 		t.Fatalf("Run(memory remove) exit = %d, want %d", code, ExitNotFound)
 	}
@@ -380,7 +354,7 @@ func TestMemoryCommandsRejectRemovedDBFlag(t *testing.T) {
 				var stdout, stderr bytes.Buffer
 				args := append(append([]string{}, form.lead...), tc.args...)
 				args = append(args, "--workspace", dir)
-				code := Run(args, &stdout, &stderr, "dev", "unspecified")
+				code := Run(context.Background(), RunOptions{Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 				if code != ExitUsage {
 					t.Fatalf("Run(%v) exit = %d, want %d, stderr=%q", args, code, ExitUsage, stderr.String())
 				}

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -16,7 +15,7 @@ func runCardHistory(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams
 	}
 	id := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "history", s)
 	if db == nil {
 		return code

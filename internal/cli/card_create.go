@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -102,7 +101,7 @@ func runCardCreate(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 		fieldText[unset[0]] = string(data)
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "create", s)
 	if db == nil {
 		return code

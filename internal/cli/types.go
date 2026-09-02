@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -19,7 +18,7 @@ func runTypes(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int 
 		return reportUnknownArg(s, "types", args[0])
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "types", s)
 	if db == nil {
 		return code

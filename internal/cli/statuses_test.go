@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -11,7 +12,7 @@ func TestStatusesListsBuiltins(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"statuses", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"statuses", "--workspace", dir, "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(statuses) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -33,13 +34,13 @@ func TestStatusesIncludesCustomAfterConfigSet(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"config", "set", "--workspace", dir, "status.custom", "ready_to_ship:active"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "--workspace", dir, "status.custom", "ready_to_ship:active"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(config set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"statuses", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"statuses", "--workspace", dir, "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(statuses) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -68,7 +69,7 @@ func TestTypesListsBuiltins(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"types", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"types", "--workspace", dir, "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(types) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -103,7 +104,7 @@ func TestStatusesAndTypesRejectRemovedDBFlag(t *testing.T) {
 			for _, form := range dbForms {
 				var stdout, stderr bytes.Buffer
 				args := append(append([]string{}, form.lead...), tc.cmd, "--workspace", dir)
-				code := Run(args, &stdout, &stderr, "dev", "unspecified")
+				code := Run(context.Background(), RunOptions{Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 				if code != ExitUsage {
 					t.Fatalf("Run(%v) exit = %d, want %d, stderr=%q", args, code, ExitUsage, stderr.String())
 				}

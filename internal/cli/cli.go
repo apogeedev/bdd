@@ -5,10 +5,10 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 )
 
 // commandsReferenceText renders a one-line-per-command summary of the full
@@ -42,12 +42,24 @@ Commands:
 `
 }
 
+// RunOptions carries everything an embedding caller supplies to Run: the
+// argument vector, the streams the CLI reads from and writes to, and the
+// version/commit strings reported by `bdd version`.
+type RunOptions struct {
+	Args            []string
+	Stdin           io.Reader
+	Stdout, Stderr  io.Writer
+	Version, Commit string
+}
+
 // Run implements the CLI entry point. It never returns an error: every
 // failure is reported on stderr and reflected in the returned exit code.
 // version and help parse and print without workspace discovery or opening
 // SQLite, keeping that fast path intact regardless of what global flags
 // precede them.
-func Run(args []string, stdout, stderr io.Writer, version, commit string) int {
+func Run(ctx context.Context, opts RunOptions) int {
+	args, stdout, stderr, version, commit := opts.Args, opts.Stdout, opts.Stderr, opts.Version, opts.Commit
+
 	global, rest, err := ParseGlobalFlags(args)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -71,7 +83,7 @@ func Run(args []string, stdout, stderr io.Writer, version, commit string) int {
 		return ExitSuccess
 	}
 
-	streams := &Streams{Stdout: stdout, Stderr: stderr, Stdin: os.Stdin, JSON: global.JSON, Silent: global.Silent}
+	streams := &Streams{Stdout: stdout, Stderr: stderr, Stdin: opts.Stdin, JSON: global.JSON, Silent: global.Silent}
 
 	// "memory set" is intercepted here, before cobra ever parses cmdArgs,
 	// so the create/update guidance fires regardless of what flags follow
@@ -90,7 +102,7 @@ func Run(args []string, stdout, stderr io.Writer, version, commit string) int {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	if err := root.Execute(); err != nil {
+	if err := root.ExecuteContext(ctx); err != nil {
 		var ee exitError
 		if errors.As(err, &ee) {
 			return ee.code

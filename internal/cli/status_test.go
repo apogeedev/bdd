@@ -18,12 +18,12 @@ func TestStatusUpToDateAfterInit(t *testing.T) {
 	dir := t.TempDir()
 
 	var initOut, initErr bytes.Buffer
-	if code := Run([]string{"init", "--prefix", "acme", dir}, &initOut, &initErr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"init", "--prefix", "acme", dir}, Stdin: strings.NewReader(""), Stdout: &initOut, Stderr: &initErr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(init) exit = %d, stderr = %q", code, initErr.String())
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"status", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"status", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(status) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -66,7 +66,7 @@ func TestStatusUnknownFlagVsArgument(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var stdout, stderr bytes.Buffer
-		code := Run([]string{"status", "--workspace", dir, tc.arg}, &stdout, &stderr, "dev", "unspecified")
+		code := Run(context.Background(), RunOptions{Args: []string{"status", "--workspace", dir, tc.arg}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 		if code != ExitUsage {
 			t.Fatalf("Run(status %s) exit = %d, want %d", tc.arg, code, ExitUsage)
 		}
@@ -80,7 +80,7 @@ func TestStatusMissingDatabaseReturnsNotFound(t *testing.T) {
 	dir := t.TempDir()
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"status", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"status", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitNotFound {
 		t.Fatalf("Run(status) exit = %d, want %d", code, ExitNotFound)
 	}
@@ -113,7 +113,7 @@ func TestStatusUpgradeAppliesMigrations(t *testing.T) {
 	raw.Close()
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"status", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"status", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(status) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -130,7 +130,7 @@ func TestStatusUpgradeAppliesMigrations(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"status", "--json", "--workspace", dir, "--upgrade"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"status", "--json", "--workspace", dir, "--upgrade"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(status --upgrade) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -154,12 +154,12 @@ func TestStatusSilentEmitsOnlyDatabasePath(t *testing.T) {
 	dir := t.TempDir()
 
 	var initOut, initErr bytes.Buffer
-	if code := Run([]string{"init", "--prefix", "acme", dir}, &initOut, &initErr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"init", "--prefix", "acme", dir}, Stdin: strings.NewReader(""), Stdout: &initOut, Stderr: &initErr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(init) exit = %d, stderr = %q", code, initErr.String())
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"status", "--silent", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"status", "--silent", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(status) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -182,7 +182,7 @@ func writeHooksYAML(t *testing.T, dir, content string) {
 func statusHooks(t *testing.T, args ...string) HooksResult {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run(append([]string{"status", "--json"}, args...), &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: append([]string{"status", "--json"}, args...), Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(status) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -246,7 +246,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"config", "set", "hooks.enabled", "true", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "hooks.enabled", "true", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(config set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
@@ -292,7 +292,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"config", "set", "hooks.enabled", "true", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "hooks.enabled", "true", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(config set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
@@ -316,7 +316,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"config", "set", "hooks.enabled", "true", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "hooks.enabled", "true", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(config set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
@@ -330,7 +330,7 @@ hooks:
 func statusWorkspaceSource(t *testing.T, args ...string) StatusResult {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run(append([]string{"status", "--json"}, args...), &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: append([]string{"status", "--json"}, args...), Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(status) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -393,7 +393,7 @@ func TestStatusHumanOutputIncludesSourceLine(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"status", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"status", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(status) exit = %d, stderr = %q", code, stderr.String())
 	}

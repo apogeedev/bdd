@@ -79,7 +79,7 @@ func runCardList(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) i
 		Limit:            limit,
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "list", s)
 	if db == nil {
 		return code
@@ -117,7 +117,7 @@ func runCardSearch(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "search", s)
 	if db == nil {
 		return code
@@ -172,7 +172,7 @@ func runCardReady(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "ready", s)
 	if db == nil {
 		return code

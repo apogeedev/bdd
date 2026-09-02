@@ -2,7 +2,7 @@ package cli
 
 import (
 	"bytes"
-	"os"
+	"context"
 	"strings"
 	"testing"
 )
@@ -70,20 +70,6 @@ func FuzzRun(f *testing.F) {
 		f.Add(s)
 	}
 
-	// Run hardcodes Stdin to the process's os.Stdin (it takes no Streams
-	// parameter), so any fuzzed "--stdin" flag would otherwise block on
-	// whatever this test binary happened to inherit. Point it at
-	// /dev/null for the whole fuzz run: any stdin read then completes
-	// immediately with EOF instead of hanging the fuzzer.
-	devNull, err := os.Open(os.DevNull)
-	if err != nil {
-		f.Fatalf("opening %s: %v", os.DevNull, err)
-	}
-	f.Cleanup(func() { devNull.Close() })
-	prevStdin := os.Stdin
-	os.Stdin = devNull
-	f.Cleanup(func() { os.Stdin = prevStdin })
-
 	f.Fuzz(func(t *testing.T, raw string) {
 		args := strings.Split(raw, "\x00")
 		if len(args) == 1 && args[0] == "" {
@@ -97,7 +83,7 @@ func FuzzRun(f *testing.F) {
 		args = append([]string{"--workspace", dir}, args...)
 
 		var stdout, stderr bytes.Buffer
-		code := Run(args, &stdout, &stderr, "fuzz", "unspecified")
+		code := Run(context.Background(), RunOptions{Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "fuzz", Commit: "unspecified"})
 		switch code {
 		case ExitSuccess, ExitOther, ExitUsage, ExitNotFound, ExitConflict:
 		default:

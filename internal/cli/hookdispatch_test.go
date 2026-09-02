@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -15,7 +16,7 @@ func enableHooks(t *testing.T, dir, content string) {
 	t.Helper()
 	writeHooksYAML(t, dir, content)
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"config", "set", "hooks.enabled", "true", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"config", "set", "hooks.enabled", "true", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(config set) exit = %d, stderr = %q", code, stderr.String())
 	}
 }
@@ -74,7 +75,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -122,7 +123,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--label", "foo", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--label", "foo", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -138,7 +139,7 @@ func TestHookUpdateStatusThenLabelOrder(t *testing.T) {
 	out := filepath.Join(dir, "hook-out.log")
 
 	var createOut, createErr bytes.Buffer
-	if code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &createOut, &createErr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &createOut, Stderr: &createErr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, createErr.String())
 	}
 	var created struct {
@@ -158,7 +159,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"update", created.ID, "--status", "in_progress", "--add-label", "urgent", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"update", created.ID, "--status", "in_progress", "--add-label", "urgent", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(update) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -190,7 +191,7 @@ func TestHookClaimEmitsStatusChange(t *testing.T) {
 	out := filepath.Join(dir, "hook-out.log")
 
 	var createOut, createErr bytes.Buffer
-	if code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &createOut, &createErr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &createOut, Stderr: &createErr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, createErr.String())
 	}
 	var created struct {
@@ -208,7 +209,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"update", created.ID, "--claim", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"update", created.ID, "--claim", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(update --claim) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -229,7 +230,7 @@ func TestHookLabelAddRemove(t *testing.T) {
 	out := filepath.Join(dir, "hook-out.log")
 
 	var createOut, createErr bytes.Buffer
-	if code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--label", "keep", "--json", "--workspace", dir}, &createOut, &createErr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--label", "keep", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &createOut, Stderr: &createErr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, createErr.String())
 	}
 	var created struct {
@@ -247,10 +248,10 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"label", "add", created.ID, "urgent", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"label", "add", created.ID, "urgent", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(label add) exit = %d, stderr = %q", code, stderr.String())
 	}
-	if code := Run([]string{"label", "remove", created.ID, "keep", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"label", "remove", created.ID, "keep", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(label remove) exit = %d, stderr = %q", code, stderr.String())
 	}
 
@@ -290,7 +291,7 @@ func TestHookIdempotentLabelAddFiresNothing(t *testing.T) {
 	out := filepath.Join(dir, "hook-out.log")
 
 	var createOut, createErr bytes.Buffer
-	if code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--label", "keep", "--json", "--workspace", dir}, &createOut, &createErr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--label", "keep", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &createOut, Stderr: &createErr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, createErr.String())
 	}
 	var created struct {
@@ -308,7 +309,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"label", "add", created.ID, "keep", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"label", "add", created.ID, "keep", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(label add) exit = %d, stderr = %q", code, stderr.String())
 	}
 
@@ -331,7 +332,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -354,7 +355,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir, "--no-hooks"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir, "--no-hooks"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -379,7 +380,7 @@ hooks:
 	t.Setenv("BDD_HOOK_DEPTH", "1")
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -402,7 +403,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -437,7 +438,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, want 0 despite hook failure (stderr=%q)", code, stderr.String())
 	}
@@ -459,7 +460,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, want 0 despite hook timeout (stderr=%q)", code, stderr.String())
 	}
@@ -481,7 +482,7 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"close", "acme-nonexistent", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"close", "acme-nonexistent", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code == ExitSuccess {
 		t.Fatalf("Run(close nonexistent) exit = 0, want failure")
 	}
@@ -497,7 +498,7 @@ func TestHookFiresOnCloseReopenDefer(t *testing.T) {
 	out := filepath.Join(dir, "hook-out.log")
 
 	var createOut, createErr bytes.Buffer
-	if code := Run([]string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, &createOut, &createErr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"create", "a card", "--type", "task", "--acceptance", "x", "--json", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &createOut, Stderr: &createErr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, createErr.String())
 	}
 	var created struct {
@@ -515,13 +516,13 @@ hooks:
 `)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"close", created.ID, "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"close", created.ID, "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(close) exit = %d, stderr = %q", code, stderr.String())
 	}
-	if code := Run([]string{"reopen", created.ID, "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"reopen", created.ID, "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(reopen) exit = %d, stderr = %q", code, stderr.String())
 	}
-	if code := Run([]string{"defer", created.ID, "--workspace", dir}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"defer", created.ID, "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(defer) exit = %d, stderr = %q", code, stderr.String())
 	}
 

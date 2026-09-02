@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -14,23 +15,6 @@ import (
 // without needing a structurally valid PNG.
 func pngBytes(payload string) []byte {
 	return append([]byte("\x89PNG\r\n\x1a\n"), []byte(payload)...)
-}
-
-// withStdin temporarily replaces os.Stdin with data for the duration of the
-// test, restoring the original on cleanup.
-func withStdin(t *testing.T, data []byte) {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(data); err != nil {
-		t.Fatal(err)
-	}
-	w.Close()
-	orig := os.Stdin
-	os.Stdin = r
-	t.Cleanup(func() { os.Stdin = orig })
 }
 
 func TestAttachmentAddFromFileDerivesFilenameAndSniffsMime(t *testing.T) {
@@ -82,9 +66,8 @@ func TestAttachmentAddFromStdinRoundTripsBinaryData(t *testing.T) {
 	// A payload containing NUL bytes and CRLF sequences: the classic
 	// corruption cases for anything that treats stdin as text.
 	data := []byte("line one\r\nline two\x00binary\x00chunk\r\n\x00\x01\x02\xff")
-	withStdin(t, data)
 
-	stdout, stderr := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "blob.bin")
+	stdout, stderr := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(data), "attachment", "add", id, "-", "--filename", "blob.bin")
 	if stderr != "" {
 		t.Fatalf("stderr = %q, want empty", stderr)
 	}
@@ -108,9 +91,8 @@ func TestAttachmentAddFromStdinRoundTripsBinaryData(t *testing.T) {
 func TestAttachmentAddStdinWithoutFilenameIsUsageError(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "attach target")
-	withStdin(t, []byte("data"))
 
-	_, stderr := runCLI(t, dir, ExitUsage, "attachment", "add", id, "-")
+	_, stderr := runCLIStdin(t, dir, ExitUsage, strings.NewReader("data"), "attachment", "add", id, "-")
 	if !strings.Contains(stderr, "--filename") {
 		t.Fatalf("stderr = %q, want mention of --filename", stderr)
 	}
@@ -119,9 +101,8 @@ func TestAttachmentAddStdinWithoutFilenameIsUsageError(t *testing.T) {
 func TestAttachmentAddMimeOverride(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "attach target")
-	withStdin(t, []byte("<svg/>"))
 
-	stdout, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "icon.svg", "--mime", "image/svg+xml")
+	stdout, _ := runCLIStdin(t, dir, ExitSuccess, strings.NewReader("<svg/>"), "attachment", "add", id, "-", "--filename", "icon.svg", "--mime", "image/svg+xml")
 	uuid := strings.TrimSpace(stdout)
 
 	stdout, _ = runCLI(t, dir, ExitSuccess, "--json", "attachment", "show", uuid)
@@ -158,9 +139,8 @@ func TestAttachmentAddOverSizeCapFails(t *testing.T) {
 	id := createCard(t, dir, "--type", "chore", "attach target")
 
 	runCLI(t, dir, ExitSuccess, "config", "set", "attachment.max_bytes", "8")
-	withStdin(t, []byte("this payload is definitely over eight bytes"))
 
-	_, stderr := runCLI(t, dir, ExitUsage, "attachment", "add", id, "-", "--filename", "big.bin")
+	_, stderr := runCLIStdin(t, dir, ExitUsage, strings.NewReader("this payload is definitely over eight bytes"), "attachment", "add", id, "-", "--filename", "big.bin")
 	if !strings.Contains(stderr, "8") {
 		t.Fatalf("stderr = %q, want it to name the 8-byte limit", stderr)
 	}
@@ -209,8 +189,7 @@ func TestAttachmentSaveUnknownUUIDFailsAndCreatesNothing(t *testing.T) {
 func TestAttachmentSaveToDirectoryIsUsageError(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "attach target")
-	withStdin(t, pngBytes("x"))
-	stdout, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "shot.png")
+	stdout, _ := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(pngBytes("x")), "attachment", "add", id, "-", "--filename", "shot.png")
 	uuid := strings.TrimSpace(stdout)
 
 	targetDir := t.TempDir()
@@ -223,8 +202,7 @@ func TestAttachmentSaveToDirectoryIsUsageError(t *testing.T) {
 func TestAttachmentShowMetadataAndJSON(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "attach target")
-	withStdin(t, pngBytes("x"))
-	stdout, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "shot.png")
+	stdout, _ := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(pngBytes("x")), "attachment", "add", id, "-", "--filename", "shot.png")
 	uuid := strings.TrimSpace(stdout)
 
 	stdout, stderr := runCLI(t, dir, ExitSuccess, "attachment", "show", uuid)
@@ -252,12 +230,11 @@ func TestAttachmentShowDataRoundTripsAndWritesOnlyRawBytes(t *testing.T) {
 	id := createCard(t, dir, "--type", "chore", "attach target")
 
 	data := pngBytes("raw image payload")
-	withStdin(t, data)
-	stdout, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "shot.png")
+	stdout, _ := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(data), "attachment", "add", id, "-", "--filename", "shot.png")
 	uuid := strings.TrimSpace(stdout)
 
 	var out, errBuf bytes.Buffer
-	code := Run([]string{"--workspace", dir, "attachment", "show", uuid, "--data"}, &out, &errBuf, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "attachment", "show", uuid, "--data"}, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errBuf, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("exit = %d, stderr = %q", code, errBuf.String())
 	}
@@ -269,8 +246,7 @@ func TestAttachmentShowDataRoundTripsAndWritesOnlyRawBytes(t *testing.T) {
 func TestAttachmentShowDataAndJSONIsUsageError(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "attach target")
-	withStdin(t, pngBytes("x"))
-	stdout, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "shot.png")
+	stdout, _ := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(pngBytes("x")), "attachment", "add", id, "-", "--filename", "shot.png")
 	uuid := strings.TrimSpace(stdout)
 
 	_, stderr := runCLI(t, dir, ExitUsage, "--json", "attachment", "show", uuid, "--data")
@@ -290,8 +266,7 @@ func TestAttachmentShowUnknownUUIDFails(t *testing.T) {
 func TestAttachmentRemoveDeletesAndSubsequentShowFails(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "attach target")
-	withStdin(t, pngBytes("x"))
-	stdout, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "shot.png")
+	stdout, _ := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(pngBytes("x")), "attachment", "add", id, "-", "--filename", "shot.png")
 	uuid := strings.TrimSpace(stdout)
 
 	runCLI(t, dir, ExitSuccess, "attachment", "remove", uuid)
@@ -329,12 +304,10 @@ func TestShowIncludesAttachmentsOldestFirstAndOmitsWhenNone(t *testing.T) {
 		t.Fatalf("json = %q, want the attachments field absent when there are none", stdout)
 	}
 
-	withStdin(t, pngBytes("first"))
-	out1, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "first.png")
+	out1, _ := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(pngBytes("first")), "attachment", "add", id, "-", "--filename", "first.png")
 	uuid1 := strings.TrimSpace(out1)
 
-	withStdin(t, pngBytes("second"))
-	out2, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "second.png")
+	out2, _ := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(pngBytes("second")), "attachment", "add", id, "-", "--filename", "second.png")
 	uuid2 := strings.TrimSpace(out2)
 
 	stdout, _ = runCLI(t, dir, ExitSuccess, "show", id)
@@ -380,8 +353,7 @@ func TestAttachmentHelpListsExactlyFourSubcommands(t *testing.T) {
 func TestAttachmentRemovedOnCardDelete(t *testing.T) {
 	dir := initTestWorkspace(t)
 	id := createCard(t, dir, "--type", "chore", "attach target")
-	withStdin(t, pngBytes("x"))
-	stdout, _ := runCLI(t, dir, ExitSuccess, "attachment", "add", id, "-", "--filename", "shot.png")
+	stdout, _ := runCLIStdin(t, dir, ExitSuccess, bytes.NewReader(pngBytes("x")), "attachment", "add", id, "-", "--filename", "shot.png")
 	uuid := strings.TrimSpace(stdout)
 
 	runCLI(t, dir, ExitSuccess, "delete", id, "--force")

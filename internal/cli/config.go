@@ -45,7 +45,7 @@ func runConfigGet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 	}
 	key := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "config get", s)
 	if db == nil {
 		return code
@@ -74,7 +74,7 @@ func runConfigList(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 		return reportUnknownArg(s, "config list", args[0])
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "config list", s)
 	if db == nil {
 		return code
@@ -115,7 +115,7 @@ func runConfigSet(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 	}
 	key, value := args[0], args[1]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "config set", s)
 	if db == nil {
 		return code
@@ -167,7 +167,7 @@ func runConfigUnset(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams
 	}
 	key := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "config unset", s)
 	if db == nil {
 		return code

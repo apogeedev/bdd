@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"io"
 	"time"
 
@@ -46,7 +45,7 @@ func runCardNote(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) i
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "note", s)
 	if db == nil {
 		return code
@@ -86,7 +85,7 @@ func runCardClose(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "close", s)
 	if db == nil {
 		return code
@@ -119,7 +118,7 @@ func runCardReopen(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 	}
 	id := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "reopen", s)
 	if db == nil {
 		return code
@@ -168,7 +167,7 @@ func runCardDefer(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 		until = &t
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "defer", s)
 	if db == nil {
 		return code
@@ -208,7 +207,7 @@ func runCardHuman(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) 
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "human", s)
 	if db == nil {
 		return code

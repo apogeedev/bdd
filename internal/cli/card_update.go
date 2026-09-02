@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"context"
-
 	"github.com/spf13/cobra"
 	"github.com/viq111/bdd"
 )
@@ -110,7 +108,7 @@ func runCardUpdate(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams)
 		in.Worktree = &worktree
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "update", s)
 	if db == nil {
 		return code

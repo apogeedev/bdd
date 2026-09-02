@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -13,15 +14,15 @@ func TestRuneSetGetRoundTrip(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer",
-		"--kind", "role", "--title", "Programmer", "--body", "Implement things."}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer",
+		"--kind", "role", "--title", "Programmer", "--body", "Implement things."}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "get", "--workspace", dir, "--json", "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "get", "--workspace", dir, "--json", "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -48,15 +49,15 @@ func TestRuneSetBodyFile(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "set", "--workspace", dir, "policy/conventions",
-		"--kind", "policy", "--title", "Conventions", "--body-file", bodyPath}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "policy/conventions",
+		"--kind", "policy", "--title", "Conventions", "--body-file", bodyPath}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set --body-file) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "get", "--workspace", dir, "--json", "policy/conventions"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "get", "--workspace", dir, "--json", "policy/conventions"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -76,7 +77,7 @@ func TestRuneListAndSearch(t *testing.T) {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
 		args := []string{"rune", "set", "--workspace", dir, key, "--kind", kind, "--title", title, "--body", body}
-		if code := Run(args, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+		if code := Run(context.Background(), RunOptions{Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 			t.Fatalf("Run(rune set %s) exit = %d, stderr = %q", key, code, stderr.String())
 		}
 	}
@@ -84,7 +85,7 @@ func TestRuneListAndSearch(t *testing.T) {
 	put("role/qa", "role", "QA", "Reviews changes.")
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "list", "--workspace", dir, "--json", "--kind", "role"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "list", "--workspace", dir, "--json", "--kind", "role"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune list) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -98,7 +99,7 @@ func TestRuneListAndSearch(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "search", "--workspace", dir, "--json", "Go implementation"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "search", "--workspace", dir, "--json", "Go implementation"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune search) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -123,7 +124,7 @@ func TestRuneSearchUnknownFlagVsArgument(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var stdout, stderr bytes.Buffer
-		code := Run([]string{"rune", "search", "--workspace", dir, tc.arg}, &stdout, &stderr, "dev", "unspecified")
+		code := Run(context.Background(), RunOptions{Args: []string{"rune", "search", "--workspace", dir, tc.arg}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 		if code != ExitUsage {
 			t.Fatalf("Run(rune search %s) exit = %d, want %d", tc.arg, code, ExitUsage)
 		}
@@ -164,7 +165,7 @@ func TestRuneCommandsRejectRemovedDBFlag(t *testing.T) {
 				var stdout, stderr bytes.Buffer
 				args := append(append([]string{}, form.lead...), tc.args...)
 				args = append(args, "--workspace", dir)
-				code := Run(args, &stdout, &stderr, "dev", "unspecified")
+				code := Run(context.Background(), RunOptions{Args: args, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 				if code != ExitUsage {
 					t.Fatalf("Run(%v) exit = %d, want %d, stderr=%q", args, code, ExitUsage, stderr.String())
 				}
@@ -181,13 +182,13 @@ func TestRuneEnableDisable(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--title", "P", "--body", "b"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--title", "P", "--body", "b"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"rune", "disable", "--workspace", dir, "--json", "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "disable", "--workspace", dir, "--json", "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune disable) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -202,7 +203,7 @@ func TestRuneEnableDisable(t *testing.T) {
 	// Disabled runes are excluded from list without --all.
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "list", "--workspace", dir, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "list", "--workspace", dir, "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune list) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -216,7 +217,7 @@ func TestRuneEnableDisable(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "list", "--workspace", dir, "--json", "--all"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "list", "--workspace", dir, "--json", "--all"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune list --all) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -229,7 +230,7 @@ func TestRuneEnableDisable(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "enable", "--workspace", dir, "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "enable", "--workspace", dir, "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune enable) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -239,20 +240,20 @@ func TestRuneRemove(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--title", "P", "--body", "b"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--title", "P", "--body", "b"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"rune", "remove", "--workspace", dir, "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "remove", "--workspace", dir, "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune remove) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "get", "--workspace", dir, "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "get", "--workspace", dir, "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitNotFound {
 		t.Fatalf("Run(rune get) after remove exit = %d, want %d", code, ExitNotFound)
 	}
@@ -262,8 +263,8 @@ func TestRuneProtectedRequiresForce(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer",
-		"--kind", "role", "--title", "P", "--body", "b", "--protected"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer",
+		"--kind", "role", "--title", "P", "--body", "b", "--protected"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set --protected) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -271,8 +272,8 @@ func TestRuneProtectedRequiresForce(t *testing.T) {
 	// Update without --force must fail with ExitConflict (4).
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "set", "--workspace", dir, "role/programmer",
-		"--kind", "role", "--body", "changed"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer",
+		"--kind", "role", "--body", "changed"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitConflict {
 		t.Fatalf("Run(rune set, protected, no force) exit = %d, want %d, stderr = %q", code, ExitConflict, stderr.String())
 	}
@@ -283,7 +284,7 @@ func TestRuneProtectedRequiresForce(t *testing.T) {
 	// Disable without --force must also fail with ExitConflict.
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "disable", "--workspace", dir, "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "disable", "--workspace", dir, "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitConflict {
 		t.Fatalf("Run(rune disable, protected, no force) exit = %d, want %d", code, ExitConflict)
 	}
@@ -291,7 +292,7 @@ func TestRuneProtectedRequiresForce(t *testing.T) {
 	// Remove without --force must also fail with ExitConflict.
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "remove", "--workspace", dir, "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "remove", "--workspace", dir, "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitConflict {
 		t.Fatalf("Run(rune remove, protected, no force) exit = %d, want %d", code, ExitConflict)
 	}
@@ -299,8 +300,8 @@ func TestRuneProtectedRequiresForce(t *testing.T) {
 	// With --force, the update succeeds.
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "set", "--workspace", dir, "role/programmer",
-		"--kind", "role", "--body", "changed", "--force"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer",
+		"--kind", "role", "--body", "changed", "--force"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set, protected, --force) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -310,13 +311,13 @@ func TestRuneExportIsUnknownSubcommand(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--title", "Programmer", "--body", "Body text"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--title", "Programmer", "--body", "Body text"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"rune", "export", "--workspace", dir, "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "export", "--workspace", dir, "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(rune export) exit = %d, want %d (unknown subcommand), stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -326,7 +327,7 @@ func TestRuneGetMissingIsNotFound(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "get", "--workspace", dir, "role/nope"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "get", "--workspace", dir, "role/nope"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitNotFound {
 		t.Fatalf("Run(rune get) exit = %d, want %d", code, ExitNotFound)
 	}
@@ -345,7 +346,7 @@ func TestRuneSetGetErrorPrefixes(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "set", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(rune set, no key) exit = %d, want %d", code, ExitUsage)
 	}
@@ -355,7 +356,7 @@ func TestRuneSetGetErrorPrefixes(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "get", "--workspace", dir}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "get", "--workspace", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(rune get, no key) exit = %d, want %d", code, ExitUsage)
 	}
@@ -371,16 +372,15 @@ func TestRuneSetFlagsBeforeKey(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "set", "--workspace", dir,
-		"--kind", "role", "--title", "Programmer", "--body", "Implement things.", "role/programmer"},
-		&stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir,
+		"--kind", "role", "--title", "Programmer", "--body", "Implement things.", "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set, flags before key) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "get", "--workspace", dir, "--json", "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "get", "--workspace", dir, "--json", "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -400,14 +400,14 @@ func TestRuneSearchFlagsBeforeText(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer",
-		"--kind", "role", "--title", "Programmer", "--body", "Implement things."}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer",
+		"--kind", "role", "--title", "Programmer", "--body", "Implement things."}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"rune", "search", "--workspace", dir, "--kind", "role", "programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "search", "--workspace", dir, "--kind", "role", "programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune search, flags before text) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -422,16 +422,15 @@ func TestRuneSetKeyInterleavedWithFlags(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "set", "--workspace", dir,
-		"--kind", "role", "role/programmer", "--title", "Programmer", "--body", "Implement things."},
-		&stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir,
+		"--kind", "role", "role/programmer", "--title", "Programmer", "--body", "Implement things."}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set, key interleaved) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"rune", "get", "--workspace", dir, "--json", "role/programmer"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"rune", "get", "--workspace", dir, "--json", "role/programmer"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune get) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -451,8 +450,8 @@ func TestRuneSetRejectsDuplicatePositional(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer", "role/qa",
-		"--kind", "role", "--title", "P", "--body", "b"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer", "role/qa",
+		"--kind", "role", "--title", "P", "--body", "b"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(rune set, two positionals) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -467,7 +466,7 @@ func TestRuneSearchRejectsDuplicatePositional(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "search", "--workspace", dir, "foo", "bar"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "search", "--workspace", dir, "foo", "bar"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(rune search, two positionals) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -482,7 +481,7 @@ func TestRuneSearchRejectsUnknownFlag(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "search", "--workspace", dir, "--bogus", "foo"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "search", "--workspace", dir, "--bogus", "foo"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(rune search, unknown flag) exit = %d, want %d, stderr = %q", code, ExitUsage, stderr.String())
 	}
@@ -495,13 +494,13 @@ func TestRuneSetCreateOnlyRejectsExisting(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--title", "P", "--body", "b"}, &stdout, &stderr, "dev", "unspecified"); code != ExitSuccess {
+	if code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--title", "P", "--body", "b"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"}); code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code := Run([]string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--body", "b2", "--create-only"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "role/programmer", "--kind", "role", "--body", "b2", "--create-only"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitConflict {
 		t.Fatalf("Run(rune set --create-only) exit = %d, want %d", code, ExitConflict)
 	}
@@ -521,16 +520,15 @@ func TestRuneSetExecutablePathWithGlobalFlagFirst(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "rune", "set", "doc/review-checklist",
-		"--kind", "doc", "--title", "Review checklist", "--body", "...", "--prime", "required"},
-		&stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "rune", "set", "doc/review-checklist",
+		"--kind", "doc", "--title", "Review checklist", "--body", "...", "--prime", "required"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set, global flag before subcommand) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "rune", "get", "--json", "doc/review-checklist"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "rune", "get", "--json", "doc/review-checklist"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune get, global flag before subcommand) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -553,9 +551,8 @@ func TestRuneSetRejectsMalformedKeyWithClearMessage(t *testing.T) {
 	dir := initTestWorkspace(t)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"rune", "set", "--workspace", dir, "required-rune",
-		"--kind", "instruction", "--title", "Required rune", "--body", "read this fully"},
-		&stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"rune", "set", "--workspace", dir, "required-rune",
+		"--kind", "instruction", "--title", "Required rune", "--body", "read this fully"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(rune set, malformed key) exit = %d, stderr = %q", code, stderr.String())
 	}

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -59,7 +58,7 @@ func runInit(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) int {
 		initOpts.Prefix = prefix
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, err := bdd.Init(ctx, initOpts)
 	if err != nil {
 		s.Errorf("bdd: init: %v\n", err)

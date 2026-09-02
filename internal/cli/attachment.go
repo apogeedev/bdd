@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
@@ -116,7 +115,7 @@ func runAttachmentAdd(g GlobalFlags, cmd *cobra.Command, args []string, s *Strea
 		}
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "attachment add", s)
 	if db == nil {
 		return code
@@ -157,7 +156,7 @@ func runAttachmentSave(g GlobalFlags, cmd *cobra.Command, args []string, s *Stre
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "attachment save", s)
 	if db == nil {
 		return code
@@ -231,7 +230,7 @@ func runAttachmentShow(g GlobalFlags, cmd *cobra.Command, args []string, s *Stre
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "attachment show", s)
 	if db == nil {
 		return code
@@ -287,7 +286,7 @@ func runAttachmentRemove(g GlobalFlags, cmd *cobra.Command, args []string, s *St
 	}
 	uuidStr := args[0]
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "attachment remove", s)
 	if db == nil {
 		return code

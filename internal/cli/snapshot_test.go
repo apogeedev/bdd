@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,7 +13,7 @@ import (
 func initWorkspace(t *testing.T, dir string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"init", "--prefix", "acme", dir}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"init", "--prefix", "acme", dir}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(init) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -23,7 +24,7 @@ func TestSnapshotDefaultOutputAndHumanOutput(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "snapshot"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "snapshot"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(snapshot) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -46,7 +47,7 @@ func TestSnapshotExplicitOutputJSON(t *testing.T) {
 	out := filepath.Join(dir, "custom-backup.sqlite")
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "snapshot", "--output", out, "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "snapshot", "--output", out, "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(snapshot) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -68,7 +69,7 @@ func TestSnapshotSilentEmitsOnlyPath(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "snapshot", "--silent"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "snapshot", "--silent"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(snapshot) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -84,7 +85,7 @@ func TestSnapshotRejectsUnknownFlag(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "snapshot", "--bogus"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "snapshot", "--bogus"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(snapshot) exit = %d, want %d", code, ExitUsage)
 	}
@@ -104,7 +105,7 @@ func TestSnapshotUnknownFlagVsArgument(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var stdout, stderr bytes.Buffer
-		code := Run([]string{"--workspace", dir, "snapshot", tc.arg}, &stdout, &stderr, "dev", "unspecified")
+		code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "snapshot", tc.arg}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 		if code != ExitUsage {
 			t.Fatalf("Run(snapshot %s) exit = %d, want %d", tc.arg, code, ExitUsage)
 		}
@@ -119,7 +120,7 @@ func TestRestoreRequiresForce(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "snapshot"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "snapshot"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(snapshot) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -127,7 +128,7 @@ func TestRestoreRequiresForce(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "restore", snapshotPath}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "restore", snapshotPath}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(restore) exit = %d, want %d", code, ExitUsage)
 	}
@@ -144,7 +145,7 @@ func TestRestoreRequiresSourceArgument(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "restore", "--force"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "restore", "--force"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(restore) exit = %d, want %d", code, ExitUsage)
 	}
@@ -155,7 +156,7 @@ func TestRestoreMissingSnapshotIsNotFound(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "restore", filepath.Join(dir, "nope.sqlite"), "--force"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "restore", filepath.Join(dir, "nope.sqlite"), "--force"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitNotFound {
 		t.Fatalf("Run(restore) exit = %d, want %d, stderr = %q", code, ExitNotFound, stderr.String())
 	}
@@ -166,14 +167,14 @@ func TestSnapshotThenRestoreRoundTrip(t *testing.T) {
 	initWorkspace(t, srcDir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", srcDir, "create", "--type", "chore", "hello world"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", srcDir, "create", "--type", "chore", "hello world"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", srcDir, "snapshot", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", srcDir, "snapshot", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(snapshot) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -185,7 +186,7 @@ func TestSnapshotThenRestoreRoundTrip(t *testing.T) {
 	dstDir := t.TempDir()
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dstDir, "restore", snap.Path, "--force", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dstDir, "restore", snap.Path, "--force", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(restore) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -199,7 +200,7 @@ func TestSnapshotThenRestoreRoundTrip(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dstDir, "search", "hello", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dstDir, "search", "hello", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(search) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -270,7 +271,7 @@ func TestRestoreBacksUpExistingTarget(t *testing.T) {
 	srcDir := t.TempDir()
 	initWorkspace(t, srcDir)
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", srcDir, "snapshot", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", srcDir, "snapshot", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(snapshot) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -284,7 +285,7 @@ func TestRestoreBacksUpExistingTarget(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dstDir, "restore", snap.Path, "--force", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dstDir, "restore", snap.Path, "--force", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(restore) exit = %d, stderr = %q", code, stderr.String())
 	}

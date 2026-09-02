@@ -18,14 +18,14 @@ func TestPrimeCompactHumanOutputListsRulesWorkflowAndContext(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "memory", "create", "hello there", "--key", "greeting"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "hello there", "--key", "greeting"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -59,19 +59,19 @@ func TestPrimeCompactJSONShape(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "memory", "create", "first", "--key", "a"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "first", "--key", "a"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d", code)
 	}
 	stdout.Reset()
-	code = Run([]string{"--workspace", dir, "memory", "create", "second", "--key", "b"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "second", "--key", "b"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d", code)
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime --json) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -120,14 +120,14 @@ func TestPrimeMemoryLimit(t *testing.T) {
 
 	for _, key := range []string{"a", "b", "c"} {
 		var stdout, stderr bytes.Buffer
-		code := Run([]string{"--workspace", dir, "memory", "create", "body-" + key, "--key", key}, &stdout, &stderr, "dev", "unspecified")
+		code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "body-" + key, "--key", key}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 		if code != ExitSuccess {
 			t.Fatalf("Run(memory create) exit = %d", code)
 		}
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "prime", "--memory-limit", "1", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--memory-limit", "1", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -155,14 +155,14 @@ func TestPrimeNoMemories(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "memory", "create", "hidden", "--key", "secret"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "hidden", "--key", "secret"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d", code)
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime", "--no-memories"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--no-memories"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -172,7 +172,7 @@ func TestPrimeNoMemories(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime", "--no-memories", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--no-memories", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime --json) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -190,24 +190,24 @@ func TestPrimeRequiredRuneInlined(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "rune", "set", "role/programmer", "--kind", "role", "--title", "Programmer", "--body", "Write the code.", "--prime", "required"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "rune", "set", "role/programmer", "--kind", "role", "--title", "Programmer", "--body", "Write the code.", "--prime", "required"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 	stdout.Reset()
-	code = Run([]string{"--workspace", dir, "rune", "set", "doc/style", "--kind", "doc", "--title", "Style guide", "--body", "Use tabs.", "--prime", "optional"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "rune", "set", "doc/style", "--kind", "doc", "--title", "Style guide", "--body", "Use tabs.", "--prime", "optional"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 	stdout.Reset()
-	code = Run([]string{"--workspace", dir, "rune", "set", "doc/scratch", "--kind", "doc", "--title", "Scratch", "--body", "Not needed.", "--prime", "never"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "rune", "set", "doc/scratch", "--kind", "doc", "--title", "Scratch", "--body", "Not needed.", "--prime", "never"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime --json) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -248,7 +248,7 @@ func TestPrimeRequiredRuneInlined(t *testing.T) {
 	// print the never-prime rune's body or key.
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -266,19 +266,19 @@ func TestPrimeRequiredMemoryInlined(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "memory", "create", "always run the race tests", "--key", "testing-race", "--prime", "required"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "always run the race tests", "--key", "testing-race", "--prime", "required"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 	stdout.Reset()
-	code = Run([]string{"--workspace", dir, "memory", "create", "prefer small PRs", "--key", "pr-size"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "prefer small PRs", "--key", "pr-size"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime --json) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -322,7 +322,7 @@ func TestPrimeRequiredMemoryInlined(t *testing.T) {
 	// Human output must inline the required memory's body.
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -341,19 +341,19 @@ func TestPrimeRequiredContextOverBudgetNamesBothRunesAndMemories(t *testing.T) {
 
 	huge := strings.Repeat("x", primeRequiredBudgetBytes)
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "rune", "set", "role/huge", "--kind", "role", "--title", "Huge", "--body", huge, "--prime", "required"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "rune", "set", "role/huge", "--kind", "role", "--title", "Huge", "--body", huge, "--prime", "required"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 	stdout.Reset()
-	code = Run([]string{"--workspace", dir, "memory", "create", "also huge", "--key", "huge-memory", "--prime", "required"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "also huge", "--key", "huge-memory", "--prime", "required"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code == ExitSuccess {
 		t.Fatalf("Run(prime) exit = %d, want non-success when combined required context exceeds the budget", code)
 	}
@@ -374,14 +374,14 @@ func TestPrimeRequiredRuneOverBudgetFails(t *testing.T) {
 
 	huge := strings.Repeat("x", primeRequiredBudgetBytes+1)
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "rune", "set", "role/huge", "--kind", "role", "--title", "Huge", "--body", huge, "--prime", "required"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "rune", "set", "role/huge", "--kind", "role", "--title", "Huge", "--body", huge, "--prime", "required"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(rune set) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code == ExitSuccess {
 		t.Fatalf("Run(prime) exit = %d, want non-success when required runes exceed the budget", code)
 	}
@@ -398,14 +398,14 @@ func TestPrimeFullReproducesProseContract(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "memory", "create", "hello there", "--key", "greeting"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "memory", "create", "hello there", "--key", "greeting"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(memory create) exit = %d, stderr = %q", code, stderr.String())
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime", "--full"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--full"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime --full) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -425,7 +425,7 @@ func TestPrimeFullReproducesProseContract(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = Run([]string{"--workspace", dir, "prime", "--full", "--json"}, &stdout, &stderr, "dev", "unspecified")
+	code = Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--full", "--json"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime --full --json) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -455,7 +455,7 @@ func TestPrimeNudgesOnPendingUpgrade(t *testing.T) {
 	raw.Close()
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "prime"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitSuccess {
 		t.Fatalf("Run(prime) exit = %d, stderr = %q", code, stderr.String())
 	}
@@ -475,7 +475,7 @@ func TestPrimeRejectsCombiningLimitAndNoMemories(t *testing.T) {
 	initWorkspace(t, dir)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"--workspace", dir, "prime", "--memory-limit", "1", "--no-memories"}, &stdout, &stderr, "dev", "unspecified")
+	code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", "--memory-limit", "1", "--no-memories"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 	if code != ExitUsage {
 		t.Fatalf("Run(prime) exit = %d, want %d", code, ExitUsage)
 	}
@@ -495,7 +495,7 @@ func TestPrimeUnknownFlagVsArgument(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var stdout, stderr bytes.Buffer
-		code := Run([]string{"--workspace", dir, "prime", tc.arg}, &stdout, &stderr, "dev", "unspecified")
+		code := Run(context.Background(), RunOptions{Args: []string{"--workspace", dir, "prime", tc.arg}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Version: "dev", Commit: "unspecified"})
 		if code != ExitUsage {
 			t.Fatalf("Run(prime %s) exit = %d, want %d", tc.arg, code, ExitUsage)
 		}

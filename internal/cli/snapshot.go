@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -31,7 +30,7 @@ func runSnapshot(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) i
 	}
 	output, _ := flagString(cmd.Flags(), "output")
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	db, code := openDB(ctx, g, "snapshot", s)
 	if db == nil {
 		return code
@@ -96,7 +95,7 @@ func runRestore(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) in
 		return ExitUsage
 	}
 
-	ctx := context.Background()
+	ctx := cmd.Context()
 	result, err := bdd.Restore(ctx, bdd.RestoreOptions{
 		Workspace: g.Workspace,
 		Source:    source,
