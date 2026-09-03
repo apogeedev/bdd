@@ -183,6 +183,9 @@ func TestLocalShowWorktreeAnnotationPreserved(t *testing.T) {
 // TestShowJSONAndSilentUnchangedBothProfiles (bdd-k2w4ws AC6) verifies that
 // JSON and silent output are identical under both profiles: --json reports
 // worktree as exactly the stored string and --silent prints only the id.
+// Each profile is driven through its own invocation path — runCLI for local,
+// runDelegated for delegated — so the delegated assertions exercise the
+// delegated runner rather than the local one.
 func TestShowJSONAndSilentUnchangedBothProfiles(t *testing.T) {
 	dir := initTestWorkspace(t)
 	stored := filepath.Join(dir, "json-missing")
@@ -190,15 +193,29 @@ func TestShowJSONAndSilentUnchangedBothProfiles(t *testing.T) {
 	localID := createCard(t, dir, "--type", "task", "--acceptance", "x", "--worktree", stored, "local json")
 	delegatedID := createDelegatedCardWithWorktree(t, dir, stored)
 
+	// invokeShow renders `show <id> <mode...>` through the profile's own
+	// invocation path and returns stdout.
 	for _, tc := range []struct {
-		name string
-		id   string
+		name       string
+		id         string
+		invokeShow func(t *testing.T, dir, id string, mode ...string) string
 	}{
-		{"local profile", localID},
-		{"delegated profile", delegatedID},
+		{"local profile", localID, func(t *testing.T, dir, id string, mode ...string) string {
+			args := append([]string{"show", id}, mode...)
+			stdout, _ := runCLI(t, dir, ExitSuccess, args...)
+			return stdout
+		}},
+		{"delegated profile", delegatedID, func(t *testing.T, dir, id string, mode ...string) string {
+			args := append([]string{"show", id}, mode...)
+			code, stdout, stderr := runDelegated(t, args, dir, "runner-actor")
+			if code != ExitSuccess {
+				t.Fatalf("delegated show exit = %d, stderr = %q", code, stderr)
+			}
+			return stdout
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			stdout, _ := runCLI(t, dir, ExitSuccess, "--json", "show", tc.id)
+			stdout := tc.invokeShow(t, dir, tc.id, "--json")
 			var shown ShowResult
 			if err := json.Unmarshal([]byte(stdout), &shown); err != nil {
 				t.Fatalf("unmarshal show output %q: %v", stdout, err)
@@ -207,7 +224,7 @@ func TestShowJSONAndSilentUnchangedBothProfiles(t *testing.T) {
 				t.Fatalf("JSON worktree = %q, want exactly the stored string %q", shown.Worktree, stored)
 			}
 
-			stdout, _ = runCLI(t, dir, ExitSuccess, "--silent", "show", tc.id)
+			stdout = tc.invokeShow(t, dir, tc.id, "--silent")
 			if got := strings.TrimSpace(stdout); got != tc.id {
 				t.Fatalf("silent show stdout = %q, want only the id %q", got, tc.id)
 			}
