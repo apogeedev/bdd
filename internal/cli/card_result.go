@@ -246,8 +246,11 @@ func cardMutationLine(cmdName, id string) string {
 
 // emitShow writes the result of `bdd show`. workspaceRoot is used only to
 // resolve a relative worktree path for the existence check; the displayed
-// and JSON values stay exactly as stored.
-func emitShow(s *Streams, r ShowResult, workspaceRoot string) int {
+// and JSON values stay exactly as stored. Under the delegated profile the
+// worktree is rendered verbatim with no presence check: the stored value
+// names a checkout on the embedding caller's host, not on this one, and a
+// caller-selected path must never be probed for existence.
+func emitShow(s *Streams, r ShowResult, workspaceRoot string, policy Policy) int {
 	if s.JSON {
 		if err := NewJSONEncoder(s.Stdout).Object(r); err != nil {
 			s.Errorf("bdd: show: %v\n", err)
@@ -259,7 +262,7 @@ func emitShow(s *Streams, r ShowResult, workspaceRoot string) int {
 		fmt.Fprintln(s.Stdout, r.ID)
 		return ExitSuccess
 	}
-	renderCard(s.Stdout, r.CardResult, workspaceRoot)
+	renderCard(s.Stdout, r.CardResult, workspaceRoot, policy)
 	if len(r.Notes) > 0 {
 		fmt.Fprintln(s.Stdout)
 		fmt.Fprintln(s.Stdout, "notes:")
@@ -286,14 +289,20 @@ func emitShow(s *Streams, r ShowResult, workspaceRoot string) int {
 
 // renderCard writes r in the fixed human layout: identity, status, and
 // priority first, then Worktree immediately after, then the remaining
-// fields.
-func renderCard(w io.Writer, r CardResult, workspaceRoot string) {
+// fields. Under the delegated profile the worktree line is the stored
+// value verbatim; formatWorktreeDisplay is not called at all, so no
+// filesystem metadata lookup happens for a caller-selected path.
+func renderCard(w io.Writer, r CardResult, workspaceRoot string, policy Policy) {
 	fmt.Fprintf(w, "id:           %s\n", r.ID)
 	fmt.Fprintf(w, "title:        %s\n", sanitizeForTerminal(r.Title))
 	fmt.Fprintf(w, "type:         %s\n", r.Type)
 	fmt.Fprintf(w, "status:       %s\n", r.Status)
 	fmt.Fprintf(w, "priority:     %d\n", r.Priority)
-	fmt.Fprintf(w, "worktree:     %s\n", sanitizeForTerminal(formatWorktreeDisplay(r.Worktree, workspaceRoot)))
+	worktreeDisplay := emptyDash(r.Worktree)
+	if !policy.Delegated {
+		worktreeDisplay = formatWorktreeDisplay(r.Worktree, workspaceRoot)
+	}
+	fmt.Fprintf(w, "worktree:     %s\n", sanitizeForTerminal(worktreeDisplay))
 	fmt.Fprintf(w, "assignee:     %s\n", sanitizeForTerminal(emptyDash(r.Assignee)))
 	fmt.Fprintf(w, "owner:        %s\n", sanitizeForTerminal(emptyDash(r.Owner)))
 	fmt.Fprintf(w, "labels:       %s\n", sanitizeForTerminal(emptyDash(strings.Join(r.Labels, ", "))))
@@ -348,6 +357,12 @@ func emptyDash(s string) string {
 	return s
 }
 
+// worktreeStat is the filesystem metadata lookup behind the local profile's
+// worktree presence check. It is a package-level variable so tests can
+// substitute a counting stub and assert that delegated show never probes
+// the filesystem for a stored worktree value.
+var worktreeStat = os.Stat
+
 // formatWorktreeDisplay annotates wt with a "not present locally" note when
 // it is set but does not exist on disk, without treating that as an error.
 // The displayed string is always exactly wt as stored; a relative wt is
@@ -361,7 +376,7 @@ func formatWorktreeDisplay(wt, workspaceRoot string) string {
 	if !filepath.IsAbs(wt) && workspaceRoot != "" {
 		checkPath = filepath.Join(workspaceRoot, wt)
 	}
-	if _, err := os.Stat(checkPath); err != nil {
+	if _, err := worktreeStat(checkPath); err != nil {
 		return wt + " (not present locally)"
 	}
 	return wt

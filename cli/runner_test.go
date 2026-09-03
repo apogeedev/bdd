@@ -259,3 +259,40 @@ func TestRunnerDelegatedContextAccepted(t *testing.T) {
 	_ = stdout
 	_ = stderr
 }
+
+// TestRunnerDelegatedShowWorktreeVerbatim (bdd-k2w4ws AC7) verifies through
+// the public package that a delegated runner renders a stored worktree
+// verbatim in human output: a nonexistent stored path prints exactly as
+// stored with no " (not present locally)" annotation and no filesystem
+// lookup, so show cannot be used as a host-path existence oracle.
+func TestRunnerDelegatedShowWorktreeVerbatim(t *testing.T) {
+	dir := t.TempDir()
+	setup := Runner{Profile: ProfileLocal}
+	if code, _, stderr := runRunner(t, setup, "", "--workspace", dir, "init", "--prefix", "demo", dir); code != ExitSuccess {
+		t.Fatalf("init exit = %d, stderr = %q", code, stderr)
+	}
+
+	stored := dir + "/no-such-worktree"
+	code, stdout, stderr := runRunner(t, setup, "", "--workspace", dir, "create", "Remote checkout", "--type", "task", "--acceptance", "x", "--worktree", stored, "--json")
+	if code != ExitSuccess {
+		t.Fatalf("create exit = %d, stderr = %q", code, stderr)
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &created); err != nil || created.ID == "" {
+		t.Fatalf("create output = %q (err %v)", stdout, err)
+	}
+
+	r := Runner{Profile: ProfileDelegated, Workspace: dir, Actor: "runner-actor"}
+	code, stdout, stderr = runRunner(t, r, "", "show", created.ID)
+	if code != ExitSuccess {
+		t.Fatalf("show exit = %d, stderr = %q", code, stderr)
+	}
+	if !strings.Contains(stdout, "worktree:     "+stored+"\n") {
+		t.Fatalf("show output =\n%s\nwant the stored worktree %q rendered verbatim", stdout, stored)
+	}
+	if strings.Contains(stdout, "not present locally") {
+		t.Fatalf("show output =\n%s\nwant no presence annotation", stdout)
+	}
+}

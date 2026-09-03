@@ -38,5 +38,5 @@ func runCardShow(g GlobalFlags, cmd *cobra.Command, args []string, s *Streams) i
 	}
 
 	result := ShowResult{CardResult: toCardResult(card), Notes: toNoteResults(notes), Attachments: toAttachmentResults(attachments)}
-	return emitShow(s, result, workspaceDir(db.Path()))
+	return emitShow(s, result, workspaceDir(db.Path()), g.Policy)
 }

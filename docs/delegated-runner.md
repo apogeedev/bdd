@@ -82,7 +82,11 @@ Explicitly allowed, because they mutate bdd-managed data without crossing
 the host boundary: `status --upgrade`, `delete --force`, every inline text
 flag (including `--worktree`, which is stored as card metadata and never
 opened), every `--stdin` variant, `attachment show --data`, and every read
-command.
+command. Human-form `show` renders the stored worktree string verbatim
+under the delegated profile: no presence annotation is appended and no
+filesystem metadata lookup is performed for it, because the stored value
+names a checkout on the embedding caller's host rather than on the machine
+running the runner.
 
 Every denial is a usage error (exit code `2`) with a diagnostic naming the
 denied command or flag, emitted before the handler runs — stdout stays
