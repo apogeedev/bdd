@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/apogeedev/bdd"
 	"github.com/spf13/cobra"
-	"github.com/viq111/bdd"
 )
 
 // runMemory implements the `bdd memory` group's fallback dispatch for a

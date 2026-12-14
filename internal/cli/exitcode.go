@@ -3,7 +3,7 @@ package cli
 import (
 	"errors"
 
-	"github.com/viq111/bdd"
+	"github.com/apogeedev/bdd"
 )
 
 // Exit codes shared by every bdd command. These are the only exit codes a

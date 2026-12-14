@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/viq111/bdd/tools/migrate/internal/model"
-	"github.com/viq111/bdd/tools/migrate/internal/sourcebd"
+	"github.com/apogeedev/bdd/tools/migrate/internal/model"
+	"github.com/apogeedev/bdd/tools/migrate/internal/sourcebd"
 )
 
 type Config struct {

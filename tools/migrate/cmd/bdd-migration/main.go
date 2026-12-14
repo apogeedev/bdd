@@ -14,11 +14,11 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/viq111/bdd/tools/migrate/internal/bddsink"
-	"github.com/viq111/bdd/tools/migrate/internal/mapping"
-	"github.com/viq111/bdd/tools/migrate/internal/model"
-	"github.com/viq111/bdd/tools/migrate/internal/sourcebd"
-	"github.com/viq111/bdd/tools/migrate/internal/warnings"
+	"github.com/apogeedev/bdd/tools/migrate/internal/bddsink"
+	"github.com/apogeedev/bdd/tools/migrate/internal/mapping"
+	"github.com/apogeedev/bdd/tools/migrate/internal/model"
+	"github.com/apogeedev/bdd/tools/migrate/internal/sourcebd"
+	"github.com/apogeedev/bdd/tools/migrate/internal/warnings"
 )
 
 const usage = "Usage: bdd-migration [--workspace <dir>] [--bd <path>] [--destination <path>] [--allow-unsupported-bd-version] [--version]\n"

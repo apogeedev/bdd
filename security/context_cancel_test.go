@@ -12,8 +12,8 @@ import (
 	// suite can hold the write lock with a second handle.
 	_ "modernc.org/sqlite"
 
-	"github.com/viq111/bdd/cli"
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/cli"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // TestDelegatedContextCancellationUnblocksLockedDatabase (AC8): with the

@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 func newTestCard(t *testing.T, db *DB) string {

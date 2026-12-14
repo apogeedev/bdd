@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/viq111/bdd/internal/schema"
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/schema"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // bddDirName and bddFileName are the fixed workspace-relative location of a

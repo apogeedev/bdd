@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/apogeedev/bdd"
 	"github.com/spf13/cobra"
-	"github.com/viq111/bdd"
 )
 
 // parseLimit parses a --limit value as a non-negative integer.

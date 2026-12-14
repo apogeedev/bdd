@@ -1,7 +1,7 @@
 // Package security_test is the adversarial security regression suite for
 // the delegated runner (bdd-insii2). Every test is an attack the delegated
 // feature request names explicitly, written against the public
-// github.com/viq111/bdd/cli Runner — never internal helpers — so the suite
+// github.com/apogeedev/bdd/cli Runner — never internal helpers — so the suite
 // doubles as the executable specification of the guarantee: a delegated
 // invocation may read and mutate bdd-managed data in the embedding caller's
 // workspace, but starts no child process and touches no caller-selected
@@ -30,7 +30,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/viq111/bdd/cli"
+	"github.com/apogeedev/bdd/cli"
 )
 
 // actor is the runner_s authoritative audit actor every delegated

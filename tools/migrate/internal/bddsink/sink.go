@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/viq111/bdd"
-	"github.com/viq111/bdd/internal/sqlite"
-	"github.com/viq111/bdd/tools/migrate/internal/model"
+	"github.com/apogeedev/bdd"
+	"github.com/apogeedev/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/tools/migrate/internal/model"
 )
 
 const actor = "bdd-migration"

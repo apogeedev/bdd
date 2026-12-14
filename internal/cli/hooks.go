@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/viq111/bdd"
+	"github.com/apogeedev/bdd"
 )
 
 // HooksResult is the JSON/human hooks section of `bdd status`.

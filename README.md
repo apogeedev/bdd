@@ -23,17 +23,18 @@ latency treated as a first-class requirement.
 - [Git backup and restore](#git-backup-and-restore)
 - [Go library](#go-library)
 - [More documentation](#more-documentation)
+- [License](#license)
 
 ## Installation
 
 ```sh
-go install github.com/viq111/bdd/cmd/bdd@latest
+go install github.com/apogeedev/bdd/cmd/bdd@latest
 ```
 
 Or build from a clone:
 
 ```sh
-git clone https://github.com/viq111/bdd
+git clone https://github.com/apogeedev/bdd
 cd bdd
 ./tools/build.sh   # writes bin/bdd and bin/bdd-migration
 ```
@@ -457,7 +458,7 @@ compact manifest omits it to stay small.
 import (
     "context"
 
-    "github.com/viq111/bdd"
+    "github.com/apogeedev/bdd"
 )
 
 ctx := context.Background()
@@ -477,7 +478,7 @@ card, err := db.CreateCard(ctx, bdd.CreateCard{
 })
 ```
 
-See the package doc comment (`go doc github.com/viq111/bdd`) and the
+See the package doc comment (`go doc github.com/apogeedev/bdd`) and the
 runnable `Example*` functions in `example_test.go` for `Open`, `CreateCard`,
 `ClaimCard`, `ReadyCards`, `Remember`, `PutRune`, and `Snapshot`. The
 lifecycle also includes `CloseCard`, `ReopenCard`, `DeferCard`, and
@@ -500,7 +501,7 @@ table for audit purposes. Read it back with `(*DB).Events` or `bdd history
 - [`docs/snapshot-restore.md`](docs/snapshot-restore.md) — snapshot/restore
   library API and CLI usage in full.
 - [`docs/delegated-runner.md`](docs/delegated-runner.md) — the embedded
-  `github.com/viq111/bdd/cli` runner: its delegated execution profile (no
+  `github.com/apogeedev/bdd/cli` runner: its delegated execution profile (no
   child processes, no caller-selected host paths), the full deny table, and
   what an embedding application remains responsible for.
 - [`docs/benchmark.md`](docs/benchmark.md) — the subprocess latency
@@ -511,3 +512,7 @@ table for audit purposes. Read it back with `(*DB).Events` or `bdd history
 - [`docs/release.md`](docs/release.md) — cross-platform release builds,
   version stamping, and the repeatable procedure for cutting a tagged
   release.
+
+## License
+
+`bdd` is released under the MIT License. See [LICENSE](LICENSE).

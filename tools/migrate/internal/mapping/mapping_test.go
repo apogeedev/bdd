@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/viq111/bdd/tools/migrate/internal/model"
-	"github.com/viq111/bdd/tools/migrate/internal/sourcebd"
-	"github.com/viq111/bdd/tools/migrate/internal/warnings"
+	"github.com/apogeedev/bdd/tools/migrate/internal/model"
+	"github.com/apogeedev/bdd/tools/migrate/internal/sourcebd"
+	"github.com/apogeedev/bdd/tools/migrate/internal/warnings"
 )
 
 func plan(t *testing.T, data string) (string, error) {

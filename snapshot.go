@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/viq111/bdd/internal/attachschema"
-	"github.com/viq111/bdd/internal/schema"
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/attachschema"
+	"github.com/apogeedev/bdd/internal/schema"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // DefaultSnapshotName is the filename Snapshot and Restore fall back to,

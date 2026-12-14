@@ -35,7 +35,7 @@ fuzz_short() {
 # binaries and execs them as subprocesses (subprocess CLI + migration
 # coverage belongs to the integration and release lanes).
 non_e2e_packages() {
-  go list ./... | grep -v '^github.com/viq111/bdd/e2e$'
+  go list ./... | grep -v '^github.com/apogeedev/bdd/e2e$'
 }
 
 lane="${2:-}"

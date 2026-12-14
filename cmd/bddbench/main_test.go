@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/viq111/bdd/internal/bench"
-	"github.com/viq111/bdd/internal/fixture"
+	"github.com/apogeedev/bdd/internal/bench"
+	"github.com/apogeedev/bdd/internal/fixture"
 )
 
 // TestRunResolvesRelativeBinaryPath is a regression test: run stages each

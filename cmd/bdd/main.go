@@ -5,7 +5,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/viq111/bdd/internal/cli"
+	"github.com/apogeedev/bdd/internal/cli"
 )
 
 func main() {
@@ -14,7 +14,7 @@ func main() {
 
 // run implements the CLI entry point through the internal dispatch
 // (internal/cli.Run) that the public embedding facade
-// (github.com/viq111/bdd/cli.Runner) also wraps, so the binary and an
+// (github.com/apogeedev/bdd/cli.Runner) also wraps, so the binary and an
 // embedded runner share one code path and their parsing, handlers,
 // rendering, JSON, and exit codes cannot drift. The stamped version/commit
 // flow through this internal entry point, keeping them private to the

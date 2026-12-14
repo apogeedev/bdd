@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // Migration is one numbered schema upgrade.

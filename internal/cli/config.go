@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/apogeedev/bdd"
 	"github.com/spf13/cobra"
-	"github.com/viq111/bdd"
 )
 
 // ConfigEntryResult is the JSON/human result of `bdd config get` and one

@@ -112,7 +112,7 @@ This is covered by `TestReleaseArchivesAreReproducible` in `release_test.go`.
 6. Once the tag is public, verify the module install path resolves it:
 
    ```sh
-   go install github.com/viq111/bdd/cmd/bdd@v1.0.0
+   go install github.com/apogeedev/bdd/cmd/bdd@v1.0.0
    bdd version   # prints v1.0.0
    ```
 

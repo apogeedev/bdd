@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // Memory is a durable, workspace-scoped, named piece of knowledge that

@@ -54,7 +54,7 @@ type RunOptions struct {
 	// Version and Commit are reported by the `bdd version` fast path.
 	// They are the binary's private stamping channel (cmd/bdd passes its
 	// ldflags-stamped values here); they are deliberately absent from the
-	// public github.com/viq111/bdd/cli facade, whose `bdd version` reports
+	// public github.com/apogeedev/bdd/cli facade, whose `bdd version` reports
 	// the defaults below. Empty values report "dev" and "unspecified".
 	Version, Commit string
 

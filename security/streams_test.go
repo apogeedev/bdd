@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/viq111/bdd/cli"
+	"github.com/apogeedev/bdd/cli"
 )
 
 // TestDelegatedAttachmentStreamsRoundTrip (AC4): `attachment add <card> -`

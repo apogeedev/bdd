@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/apogeedev/bdd"
 	"github.com/spf13/cobra"
-	"github.com/viq111/bdd"
 )
 
 // createTextField describes one of CreateCard's optional pointer-typed text

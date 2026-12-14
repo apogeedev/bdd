@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/viq111/bdd/cli"
+	"github.com/apogeedev/bdd/cli"
 )
 
 // statusJSON is the subset of `status --json` the suite asserts on.

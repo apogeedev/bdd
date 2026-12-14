@@ -3,7 +3,7 @@ package warnings
 
 import (
 	"fmt"
-	"github.com/viq111/bdd/tools/migrate/internal/model"
+	"github.com/apogeedev/bdd/tools/migrate/internal/model"
 	"sort"
 	"strings"
 )

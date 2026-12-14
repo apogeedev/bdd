@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"sort"
 
-	"github.com/viq111/bdd/internal/schema"
+	"github.com/apogeedev/bdd/internal/schema"
 )
 
 type columnSpec struct {

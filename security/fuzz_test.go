@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/viq111/bdd/cli"
+	"github.com/apogeedev/bdd/cli"
 )
 
 // fuzzGuardPaths are absolute host paths the seed corpus aims at denied

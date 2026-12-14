@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/viq111/bdd"
+	"github.com/apogeedev/bdd"
 )
 
 func TestExitCode(t *testing.T) {

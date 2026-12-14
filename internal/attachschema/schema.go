@@ -10,7 +10,7 @@ import (
 	"database/sql"
 	"embed"
 
-	"github.com/viq111/bdd/internal/migrator"
+	"github.com/apogeedev/bdd/internal/migrator"
 )
 
 //go:embed migrations/*.sql

@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/viq111/bdd/internal/fixture"
+	"github.com/apogeedev/bdd/internal/fixture"
 )
 
 func main() {

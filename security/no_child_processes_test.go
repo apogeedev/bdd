@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/viq111/bdd/cli"
+	"github.com/apogeedev/bdd/cli"
 )
 
 // installFakeGit puts a fake `git` executable first on PATH. The script

@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/viq111/bdd/internal/schema"
+	"github.com/apogeedev/bdd/internal/schema"
 
 	_ "modernc.org/sqlite"
 )

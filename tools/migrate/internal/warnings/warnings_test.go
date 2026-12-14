@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/viq111/bdd/tools/migrate/internal/model"
+	"github.com/apogeedev/bdd/tools/migrate/internal/model"
 )
 
 func TestRenderSortsLinesAndReasonsWithoutMutatingInput(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // HumanLabel is the reserved label ReadyCards and the readiness predicate

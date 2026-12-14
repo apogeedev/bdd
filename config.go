@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // Config keys that carry dedicated grammar and side effects on

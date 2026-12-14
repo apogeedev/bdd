@@ -263,7 +263,7 @@ func declaredConfigKeyConstants(t *testing.T) []configKeyConst {
 	return found
 }
 
-// TestGoDocRunnerFacade (bdd-usc4bi AC10) runs `go doc github.com/viq111/bdd/cli`
+// TestGoDocRunnerFacade (bdd-usc4bi AC10) runs `go doc github.com/apogeedev/bdd/cli`
 // and checks that the public facade's documentation is complete — the
 // Runner, Profile, and exit-code contract an embedder needs — with no
 // stub-style language, mirroring TestGoDocHasNoAlwaysFailingSurface's check
@@ -271,9 +271,9 @@ func declaredConfigKeyConstants(t *testing.T) []configKeyConst {
 // review-specified contract: no version/commit stamping fields (those are
 // private to cmd/bdd via internal RunOptions).
 func TestGoDocRunnerFacade(t *testing.T) {
-	out, err := exec.Command("go", "doc", "-all", "github.com/viq111/bdd/cli").CombinedOutput()
+	out, err := exec.Command("go", "doc", "-all", "github.com/apogeedev/bdd/cli").CombinedOutput()
 	if err != nil {
-		t.Fatalf("go doc -all github.com/viq111/bdd/cli: %v\n%s", err, out)
+		t.Fatalf("go doc -all github.com/apogeedev/bdd/cli: %v\n%s", err, out)
 	}
 	text := string(out)
 	for _, want := range []string{
@@ -289,7 +289,7 @@ func TestGoDocRunnerFacade(t *testing.T) {
 		"ExitConflict",
 	} {
 		if !strings.Contains(text, want) {
-			t.Errorf("go doc -all github.com/viq111/bdd/cli does not mention %q; the facade's documented API is incomplete:\n%s", want, out)
+			t.Errorf("go doc -all github.com/apogeedev/bdd/cli does not mention %q; the facade's documented API is incomplete:\n%s", want, out)
 		}
 	}
 	// The facade is bounded to the specified embedder contract; a new
@@ -297,13 +297,13 @@ func TestGoDocRunnerFacade(t *testing.T) {
 	// required be kept private to cmd/bdd) fails here.
 	for _, banned := range []string{"Version", "Commit"} {
 		if strings.Contains(text, banned) {
-			t.Errorf("go doc -all github.com/viq111/bdd/cli mentions %q; the public facade is bounded to Runner{Workspace, Actor, Stdin, Stdout, Stderr, Profile}, Run, Profile, and the five exit codes:\n%s", banned, out)
+			t.Errorf("go doc -all github.com/apogeedev/bdd/cli mentions %q; the public facade is bounded to Runner{Workspace, Actor, Stdin, Stdout, Stderr, Profile}, Run, Profile, and the five exit codes:\n%s", banned, out)
 		}
 	}
 	lower := strings.ToLower(text)
 	for _, marker := range []string{"not implemented", "unimplemented", "not yet supported", "todo:"} {
 		if strings.Contains(lower, marker) {
-			t.Errorf("go doc github.com/viq111/bdd/cli contains %q, suggesting a stub or always-failing member:\n%s", marker, out)
+			t.Errorf("go doc github.com/apogeedev/bdd/cli contains %q, suggesting a stub or always-failing member:\n%s", marker, out)
 		}
 	}
 }

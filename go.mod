@@ -1,4 +1,4 @@
-module github.com/viq111/bdd
+module github.com/apogeedev/bdd
 
 go 1.26.5
 

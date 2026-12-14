@@ -15,7 +15,7 @@ show`, `bdd ready`) rather than trust the payload as the sole source of
 truth.
 
 **CLI-only.** Hooks fire from `internal/cli`, not from the root `bdd`
-package. A Go program that imports `github.com/viq111/bdd` directly and
+package. A Go program that imports `github.com/apogeedev/bdd` directly and
 calls its mutation methods bypasses hooks entirely; only invocations through
 the `bdd` binary fire them. This keeps `exec.Command` out of the library.
 orcha only drives cards through the CLI, so this limitation doesn't affect
@@ -121,7 +121,7 @@ Each matching hook receives one JSON object on stdin:
   "event": "status-change",
   "workspace": "/abs/path",
   "database": "/abs/path/.bdd/bdd.sqlite",
-  "actor": "viq111",
+  "actor": "alice",
   "timestamp": "2026-07-27T10:00:00Z",
   "card": {
     "id": "bdd-a1b", "title": "...", "type": "task",

@@ -7,8 +7,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 DIST_DIR="dist"
-MODULE="github.com/viq111/bdd/cmd/bdd"
-MODULE_ARCHIVE="github.com/viq111/bdd/cmd/bddarchive"
+MODULE="github.com/apogeedev/bdd/cmd/bdd"
+MODULE_ARCHIVE="github.com/apogeedev/bdd/cmd/bddarchive"
 
 # GOOS/GOARCH pairs to build. modernc.org/sqlite is a CGO-free, pure-Go
 # SQLite driver, so CGO_ENABLED=0 cross-compiles cleanly to every target

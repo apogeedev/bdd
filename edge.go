@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // cardRevision returns id's current revision, wrapping a missing row in

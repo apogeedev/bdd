@@ -38,7 +38,7 @@ func TestMigrationImportsAreIsolated(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Exercise the negative branch independently of the repository tree.
-	file, err := parser.ParseFile(token.NewFileSet(), "synthetic.go", `package synthetic; import _ "github.com/viq111/bdd/tools/migrate/internal/sourcebd"`, parser.ImportsOnly)
+	file, err := parser.ParseFile(token.NewFileSet(), "synthetic.go", `package synthetic; import _ "github.com/apogeedev/bdd/tools/migrate/internal/sourcebd"`, parser.ImportsOnly)
 	if err != nil || !hasMigrationImport(file) {
 		t.Fatalf("negative import was not detected: %v", err)
 	}

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/apogeedev/bdd"
 	"github.com/spf13/cobra"
-	"github.com/viq111/bdd"
 )
 
 // runCardParents implements `bdd parents <id>`.

@@ -55,7 +55,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/viq111/bdd/internal/cli"
+	"github.com/apogeedev/bdd/internal/cli"
 )
 
 // Profile selects the execution policy for a Runner (see the package

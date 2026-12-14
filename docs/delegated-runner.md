@@ -1,6 +1,6 @@
-# The embedded runner (`github.com/viq111/bdd/cli`) and delegated mode
+# The embedded runner (`github.com/apogeedev/bdd/cli`) and delegated mode
 
-`github.com/viq111/bdd/cli` is a supported, semver-bound Go package that
+`github.com/apogeedev/bdd/cli` is a supported, semver-bound Go package that
 exposes the bdd command surface as an embeddable runner. An application that
 orchestrates remote or otherwise untrusted agents can drive the full CLI —
 the same parsing, handlers, rendering, JSON shapes, and exit codes as the
@@ -11,7 +11,7 @@ it.
 import (
     "context"
 
-    "github.com/viq111/bdd/cli"
+    "github.com/apogeedev/bdd/cli"
 )
 
 r := cli.Runner{

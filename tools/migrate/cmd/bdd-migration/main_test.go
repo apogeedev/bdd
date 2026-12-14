@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/viq111/bdd"
-	"github.com/viq111/bdd/tools/migrate/internal/sourcebd"
+	"github.com/apogeedev/bdd"
+	"github.com/apogeedev/bdd/tools/migrate/internal/sourcebd"
 )
 
 func TestHelpDoesNotTouchWorkspaceOrDestination(t *testing.T) {

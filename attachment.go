@@ -13,8 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/viq111/bdd/internal/attachschema"
-	"github.com/viq111/bdd/internal/sqlite"
+	"github.com/apogeedev/bdd/internal/attachschema"
+	"github.com/apogeedev/bdd/internal/sqlite"
 )
 
 // attachmentsApplicationID marks the attachments sidecar database with a

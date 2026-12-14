@@ -59,16 +59,22 @@ production.
 Starting at the first tagged v1 release, `bdd` follows semantic versioning
 against two independently-versioned public contracts:
 
-- **The Go module** (`github.com/viq111/bdd`): a breaking change to an
+- **The Go module** (`github.com/apogeedev/bdd`): a breaking change to an
   exported type, function signature, sentinel error, or documented behavior
   requires a major version bump. The module carries **two** semver-bound
   public packages: the root `bdd` package and the embedded-runner facade
-  [`github.com/viq111/bdd/cli`](delegated-runner.md) (`Runner`, `Profile`,
+  [`github.com/apogeedev/bdd/cli`](delegated-runner.md) (`Runner`, `Profile`,
   and the five exit-code constants) — a breaking change to either is a
   breaking change to the module. `internal/*` packages carry no
   compatibility promise at any version — they are not part of the public
   API and may change freely; the facade is deliberately small so that
   promise binds a handful of identifiers rather than the CLI's plumbing.
+
+  The module moved from `github.com/viq111/bdd` to
+  `github.com/apogeedev/bdd` in 1.3.0. Importers must update their import
+  paths when upgrading to 1.3.0 or later; the exported API and the CLI are
+  unchanged by the move. This is a one-time exception to the rule that
+  breaking changes need a major version.
 - **The CLI** (`cmd/bdd`): a breaking change to a subcommand's name, flags,
   positional arguments, JSON field names/shapes, or exit code mapping
   requires a major version bump. Adding a new subcommand, a new optional

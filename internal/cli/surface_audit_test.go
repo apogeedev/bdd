@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/viq111/bdd"
+	"github.com/apogeedev/bdd"
 )
 
-// TestGoDocHasNoAlwaysFailingSurface runs `go doc github.com/viq111/bdd` and
+// TestGoDocHasNoAlwaysFailingSurface runs `go doc github.com/apogeedev/bdd` and
 // checks its output for language a stubbed-out, always-failing method would
 // carry ("not implemented", "TODO", "unsupported", "unimplemented"). It is
 // a coarse text check layered on top of TestNoAlwaysFailingSurface's AST
@@ -17,14 +17,14 @@ import (
 // no such method exists in source; this one proves the package's public
 // documentation doesn't describe one either.
 func TestGoDocHasNoAlwaysFailingSurface(t *testing.T) {
-	out, err := exec.Command("go", "doc", "github.com/viq111/bdd").CombinedOutput()
+	out, err := exec.Command("go", "doc", "github.com/apogeedev/bdd").CombinedOutput()
 	if err != nil {
-		t.Fatalf("go doc github.com/viq111/bdd: %v\n%s", err, out)
+		t.Fatalf("go doc github.com/apogeedev/bdd: %v\n%s", err, out)
 	}
 	lower := strings.ToLower(string(out))
 	for _, marker := range []string{"not implemented", "unimplemented", "not yet supported", "todo:"} {
 		if strings.Contains(lower, marker) {
-			t.Errorf("go doc github.com/viq111/bdd contains %q, suggesting an exported member that always fails or is a stub:\n%s", marker, out)
+			t.Errorf("go doc github.com/apogeedev/bdd contains %q, suggesting an exported member that always fails or is a stub:\n%s", marker, out)
 		}
 	}
 }

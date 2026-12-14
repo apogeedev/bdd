@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/viq111/bdd"
+	"github.com/apogeedev/bdd"
 )
 
 // CardResult is the JSON/human result of a single-card read or mutation:
