@@ -48,7 +48,7 @@ COMMIT="${COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unspecified)}
 ```
 
 `VERSION` (the tag, via `git describe`) is still used to name release
-archives and directories (e.g. `dist/bdd-v1.0.0-linux-amd64.tar.gz`), but no
+archives and directories (e.g. `dist/bdd-v1.3.0-linux-amd64.tar.gz`), but no
 longer flows into the binary itself — bump `version.go` to match the tag
 before cutting a release.
 
@@ -86,8 +86,8 @@ This is covered by `TestReleaseArchivesAreReproducible` in `release_test.go`.
 2. Tag the release commit with an annotated tag following semver, e.g.:
 
    ```sh
-   git tag -a v1.0.0 -m "v1.0.0"
-   git push origin v1.0.0
+   git tag -a v1.3.0 -m "v1.3.0"
+   git push origin v1.3.0
    ```
 
 3. Build the release archives from the tagged commit:
@@ -96,15 +96,15 @@ This is covered by `TestReleaseArchivesAreReproducible` in `release_test.go`.
    ./tools/build.sh --dist
    ```
 
-   This writes `dist/bdd-v1.0.0-<os>-<arch>.{tar.gz,zip}` and
+   This writes `dist/bdd-v1.3.0-<os>-<arch>.{tar.gz,zip}` and
    `dist/SHA256SUMS`. `VERSION` is picked up automatically from the tag via
    `git describe`; override it explicitly if you ever need to rebuild a
-   specific version string: `VERSION=v1.0.0 ./tools/build.sh --dist`.
+   specific version string: `VERSION=v1.3.0 ./tools/build.sh --dist`.
 4. Sanity-check one archive for the build platform before publishing:
 
    ```sh
-   tar xzf dist/bdd-v1.0.0-$(go env GOOS)-$(go env GOARCH).tar.gz -C /tmp
-   /tmp/bdd-v1.0.0-$(go env GOOS)-$(go env GOARCH)/bdd version   # prints v1.0.0
+   tar xzf dist/bdd-v1.3.0-$(go env GOOS)-$(go env GOARCH).tar.gz -C /tmp
+   /tmp/bdd-v1.3.0-$(go env GOOS)-$(go env GOARCH)/bdd version   # reports 1.3.0
    ```
 
 5. Publish the tag's GitHub release with the contents of `dist/` attached
@@ -112,9 +112,13 @@ This is covered by `TestReleaseArchivesAreReproducible` in `release_test.go`.
 6. Once the tag is public, verify the module install path resolves it:
 
    ```sh
-   go install github.com/apogeedev/bdd/cmd/bdd@v1.0.0
-   bdd version   # prints v1.0.0
+   go install github.com/apogeedev/bdd/cmd/bdd@v1.3.0
+   bdd version   # reports 1.3.0
    ```
+
+   The module path `github.com/apogeedev/bdd` only resolves for v1.3.0 and later;
+   earlier tags declare the old path in their `go.mod` (see
+   [policy.md](policy.md)).
 
    `go install ...@latest` also works once the tag is the latest semver tag
    on the module's default branch.
